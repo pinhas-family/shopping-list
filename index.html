@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f7a5c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="קניות">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0AQMAAAAHA5RxAAAABlBMVEX///8felz1tbuQAAABSUlEQVR42u2WMXKDMBBFv7AKuugG5ibhZiaTHIzcBHcp5c6TYfRTYMOug0ZiJhRJpAqed1Yr6bGyIdbGpcL6KLzwwgv/Wf5umki8j/BrhH9urIc7rQskSQacKIdP5DHR/P22erqt9Q8RfjbzaARvRexHJP8Y4UHwZof9rwR3sfjDciY5+WvB7Hq8zhPSddaC21idi6BDTp3yd6feO2VSKo8UsUl7TuJZPvnkeQlBW5V/UAtPztsfef/UmDPv3FFCnleLoEbHX4XlGXmcRuk6RzVPMr5Weor4oNYdyzP7Z3k/+qdd+n+l9EzHG6Xhms+t8oG9NMSbv///9m26Qm/bNa+XFQHghR2Ay7I/I04kA44P99Gorhjp+QAgfPPHwwMYc/3cnTs4APb2IVSiy079yz1wq+4wKzJ2AExH3WfI10kv/hevCi/81/MvyJC3PHSXSU0AAAAASUVORK5CYII=">
+<title>רשימת קניות</title>
+<style>
+:root{--g:#1f7a5c;--gl:#e6f3ee;--bg:#f6f5f1;--card:#fff;--tx:#1d2420;--mu:#6b7670;--ln:#e3e1da;--rd:#c2412d;--am:#b7791f}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:560px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0 12px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--mu);font-size:13px}
+button,input{font:inherit}
+button{cursor:pointer}
+.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--g);border:1px solid var(--ln);padding:6px 12px;font-weight:500;font-size:14px}
+.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px}
+form.add{padding:10px;display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:12px}
+input[type=text],input[type=email],input[type=password],input[type=date]{width:100%;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:#fff;color:var(--tx);font-size:16px}
+form.add input[type=date]{grid-column:1/2}
+.addrow{display:flex;gap:8px;grid-column:1/-1}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}
+.chip{border:1px solid var(--ln);background:#fff;color:var(--tx);border-radius:999px;padding:6px 12px;font-size:14px}
+.chip.on{background:var(--g);border-color:var(--g);color:#fff}
+.sp{flex:1}
+ul{list-style:none;margin:0;padding:0}
+.sec{font-size:13px;color:var(--mu);margin:14px 4px 6px;font-weight:600}
+li.item{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--ln)}
+li.item:last-child{border-bottom:0}
+.chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--g);background:#fff;flex:none;display:grid;place-items:center;padding:0;color:#fff;font-size:16px;line-height:1}
+.done .chk{background:var(--g)}
+.body{flex:1;min-width:0}
+.txt{font-size:17px;word-break:break-word}
+.done .txt{text-decoration:line-through;color:var(--mu)}
+.meta{display:flex;gap:8px;align-items:center;margin-top:3px;flex-wrap:wrap}
+.due{font-size:13px;color:var(--mu);background:var(--bg);border-radius:6px;padding:1px 8px;border:0}
+.due.late{color:var(--rd);background:#fbe9e5;font-weight:600}
+.due.today{color:var(--am);background:#fbf1de;font-weight:600}
+.who{font-size:12px;color:var(--mu)}
+.del{background:transparent;border:0;color:var(--mu);font-size:20px;padding:4px 8px}
+.empty{padding:28px;text-align:center;color:var(--mu)}
+#login{max-width:380px;margin:12vh auto 0;padding:20px;display:grid;gap:10px}
+#login h1{text-align:center;margin-bottom:4px}
+.err{color:var(--rd);font-size:14px;min-height:18px}
+.link{background:none;border:0;color:var(--g);text-decoration:underline;padding:4px;font-size:14px}
+#offline{display:none;background:#fbf1de;color:var(--am);border-radius:10px;padding:6px 12px;font-size:13px;margin-bottom:8px}
+.toast{position:fixed;bottom:20px;inset-inline:0;margin:auto;width:max-content;max-width:90%;background:#222;color:#fff;border-radius:10px;padding:10px 16px;display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section id="loading" class="empty">טוען…</section>
+
+  <section id="login" class="card" hidden>
+    <h1>🛒 רשימת קניות</h1>
+    <div class="sub" style="text-align:center">התחברות לבני המשפחה בלבד</div>
+    <input id="email" type="email" placeholder="אימייל" autocomplete="username" dir="ltr">
+    <input id="pass" type="password" placeholder="סיסמה" autocomplete="current-password" dir="ltr">
+    <div class="err" id="loginErr"></div>
+    <button class="btn" id="loginBtn" type="button">כניסה</button>
+    <button class="link" id="resetBtn" type="button">שכחתי סיסמה</button>
+  </section>
+
+  <section id="app" hidden>
+    <header>
+      <div><h1>🛒 רשימת קניות</h1><div class="sub" id="count"></div></div>
+      <button class="btn ghost" id="logout" type="button">יציאה</button>
+    </header>
+    <div id="offline">אין חיבור. השינויים יסתנכרנו כשהחיבור יחזור.</div>
+    <form class="add card" id="addForm">
+      <input id="newText" type="text" placeholder="מה צריך לקנות?" autocomplete="off" enterkeyhint="done">
+      <button class="btn" type="submit">הוספה</button>
+      <div class="addrow"><label class="sub" for="newDue" style="align-self:center">לקנות עד:</label><input id="newDue" type="date" dir="ltr" style="flex:1"></div>
+    </form>
+    <div class="bar">
+      <button class="chip on" id="sortDate" type="button">מיון לפי תאריך</button>
+      <button class="chip" id="hideDone" type="button">הסתר שנקנו</button>
+      <span class="sp"></span>
+      <button class="chip" id="clearDone" type="button">נקה שנקנו</button>
+    </div>
+    <div id="lists"></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { FIREBASE_CONFIG } from "./firebase-config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const $ = id => document.getElementById(id);
+const app = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const col = collection(db, "items");
+
+let items = [], unsub = null, sortByDate = true, hideDone = false;
+
+function toast(m){ const t=$("toast"); t.textContent=m; t.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display="none",3000); }
+function show(which){ for (const id of ["loading","login","app"]) $(id).hidden = id !== which; }
+function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function fmt(d){ const [y,m,dd]=d.split("-").map(Number); return new Date(y,m-1,dd).toLocaleDateString("he-IL",{weekday:"short",day:"numeric",month:"numeric"}); }
+function shortName(e){ return (e||"").split("@")[0]; }
+
+const ERR = {
+  "auth/invalid-credential":"אימייל או סיסמה שגויים","auth/wrong-password":"אימייל או סיסמה שגויים","auth/user-not-found":"אימייל או סיסמה שגויים",
+  "auth/invalid-email":"כתובת אימייל לא תקינה","auth/too-many-requests":"יותר מדי ניסיונות, נסו שוב עוד כמה דקות","auth/network-request-failed":"אין חיבור לאינטרנט"
+};
+
+onAuthStateChanged(auth, user => {
+  if (unsub) { unsub(); unsub = null; }
+  if (!user) { items = []; show("login"); return; }
+  show("app");
+  unsub = onSnapshot(query(col, orderBy("createdAt", "asc")), snap => {
+    items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    render();
+  }, err => { console.error(err); toast(err.code === "permission-denied" ? "אין הרשאה. האימייל שלך לא ברשימת המשפחה" : "שגיאה בטעינה"); });
+});
+
+async function login(){
+  $("loginErr").textContent = ""; $("loginBtn").disabled = true;
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value); $("pass").value = ""; }
+  catch (e) { $("loginErr").textContent = ERR[e.code] || "הכניסה נכשלה"; }
+  $("loginBtn").disabled = false;
+}
+$("loginBtn").onclick = login;
+$("pass").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+$("resetBtn").onclick = async () => {
+  const em = $("email").value.trim();
+  if (!em) { $("loginErr").textContent = "הקלידו אימייל ואז לחצו שוב"; return; }
+  try { await sendPasswordResetEmail(auth, em); $("loginErr").textContent = "אם האימייל רשום, נשלח אליו קישור לאיפוס"; }
+  catch (e) { $("loginErr").textContent = ERR[e.code] || "השליחה נכשלה"; }
+};
+$("logout").onclick = () => signOut(auth);
+
+$("addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const text = $("newText").value.trim();
+  if (!text) return;
+  const due = $("newDue").value || "";
+  $("newText").value = ""; $("newDue").value = "";
+  try {
+    // Offline writes resolve only when the server confirms, so do not await forever.
+    addDoc(col, { text, done: false, due, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("ההוספה נכשלה"));
+  } catch { toast("ההוספה נכשלה"); }
+  $("newText").focus();
+});
+
+$("sortDate").onclick = () => { sortByDate = !sortByDate; $("sortDate").classList.toggle("on", sortByDate); render(); };
+$("hideDone").onclick = () => { hideDone = !hideDone; $("hideDone").classList.toggle("on", hideDone); render(); };
+$("clearDone").onclick = async function(){
+  const d = items.filter(i => i.done);
+  if (!d.length) return toast("אין פריטים שנקנו");
+  if (this.dataset.arm !== "1") { this.dataset.arm = "1"; this.textContent = `למחוק ${d.length}? לחצו שוב`; setTimeout(() => { this.dataset.arm = ""; this.textContent = "נקה שנקנו"; }, 4000); return; }
+  this.dataset.arm = ""; this.textContent = "נקה שנקנו";
+  const b = writeBatch(db); d.forEach(i => b.delete(doc(db, "items", i.id)));
+  b.commit().catch(() => toast("המחיקה נכשלה"));
+};
+
+function sorted(list){
+  const l = [...list];
+  if (sortByDate) l.sort((a,b) => (a.due||"9999") < (b.due||"9999") ? -1 : (a.due||"9999") > (b.due||"9999") ? 1 : 0);
+  return l;
+}
+
+function row(i){
+  const li = document.createElement("li"); li.className = "item" + (i.done ? " done" : ""); li.dataset.id = i.id;
+  const chk = document.createElement("button"); chk.className = "chk"; chk.type = "button"; chk.setAttribute("aria-label", i.done ? "בטל סימון" : "סמן כנקנה"); chk.textContent = i.done ? "✓" : "";
+  chk.onclick = () => updateDoc(doc(db, "items", i.id), { done: !i.done, doneBy: auth.currentUser.email }).catch(() => toast("העדכון נכשל"));
+  const body = document.createElement("div"); body.className = "body";
+  const t = document.createElement("div"); t.className = "txt"; t.textContent = i.text;
+  const meta = document.createElement("div"); meta.className = "meta";
+  const due = document.createElement("label"); due.className = "due";
+  const t0 = today();
+  if (i.due && !i.done) { if (i.due < t0) due.classList.add("late"); else if (i.due === t0) due.classList.add("today"); }
+  due.textContent = i.due ? (i.due === t0 ? "היום" : fmt(i.due)) : "＋ תאריך";
+  const inp = document.createElement("input"); inp.type = "date"; inp.value = i.due || ""; inp.style.cssText = "position:absolute;opacity:0;width:0;height:0";
+  due.style.position = "relative"; due.append(inp);
+  inp.onchange = () => updateDoc(doc(db, "items", i.id), { due: inp.value || "" }).catch(() => toast("העדכון נכשל"));
+  due.onclick = e => { if (inp.showPicker) { e.preventDefault(); try { inp.showPicker(); } catch {} } };
+  meta.append(due);
+  if (i.createdBy) { const w = document.createElement("span"); w.className = "who"; w.textContent = shortName(i.createdBy); meta.append(w); }
+  body.append(t, meta);
+  const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.setAttribute("aria-label", "מחק"); del.textContent = "✕";
+  del.onclick = () => { if (del.dataset.arm !== "1") { del.dataset.arm = "1"; del.textContent = "למחוק?"; del.style.color = "var(--rd)"; setTimeout(() => { del.dataset.arm = ""; del.textContent = "✕"; del.style.color = ""; }, 3000); return; } deleteDoc(doc(db, "items", i.id)).catch(() => toast("המחיקה נכשלה")); };
+  li.append(chk, body, del);
+  return li;
+}
+
+function section(title, list){
+  const frag = document.createDocumentFragment();
+  if (title) { const h = document.createElement("div"); h.className = "sec"; h.textContent = title; frag.append(h); }
+  const c = document.createElement("div"); c.className = "card"; const ul = document.createElement("ul");
+  list.forEach(i => ul.append(row(i))); c.append(ul); frag.append(c); return frag;
+}
+
+function render(){
+  const open = items.filter(i => !i.done), done = items.filter(i => i.done);
+  $("count").textContent = open.length ? `${open.length} לקנות` + (done.length ? ` · ${done.length} נקנו` : "") : (done.length ? "הכל נקנה 🎉" : "");
+  const box = $("lists"); box.textContent = "";
+  if (!items.length) { const e = document.createElement("div"); e.className = "empty card"; e.textContent = "הרשימה ריקה. הוסיפו את הפריט הראשון."; box.append(e); return; }
+  if (open.length) box.append(section("", sorted(open)));
+  if (done.length && !hideDone) box.append(section("נקנו", sorted(done)));
+}
+
+window.addEventListener("online", () => $("offline").style.display = "none");
+window.addEventListener("offline", () => $("offline").style.display = "block");
+if (!navigator.onLine) $("offline").style.display = "block";
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
