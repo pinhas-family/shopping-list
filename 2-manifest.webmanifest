@@ -1,0 +1,25 @@
+{
+ "name": "רשימת קניות משפחתית",
+ "short_name": "קניות",
+ "lang": "he",
+ "dir": "rtl",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f6f5f1",
+ "theme_color": "#1f7a5c",
+ "icons": [
+  {
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAQMAAABoEv5EAAAABlBMVEX///8felz1tbuQAAABWUlEQVR42u1XQW7EIAw0SdTlUKn5QfcpPKVP4Wl5SvqDHFOJ4h7oph421jraqocuuYA8mgHsMRGOaf/rqAENaEADHhT4cE5lhMNrLBowa8D6ewdMxxgnXo6vkY8yvCrFVqlhG0Wp+qQwsibF8QfobCef7qmHszGCZY34ypcvoZSsYbRICVMno+GER53CWIFxVqUSBvekFmCMqlRGh+xJzcDwlnp4AFhawZKrQQRHZMSbi0cAOn27E8lM70gxMpzl5AGBGdKsnpw2Y24eTcTM3NGVR5P1hgvgN8lYYTRInTFmaecE2xYV/bzksUfGiFfVPf8ojzMDY8BtGBj9NnvDCnKEorr/92jgUqr3WHmX1156WACLK5EXrk3NpdGunDhTJKJsdztNNBFRutVqfwwECkQ0fIcMFwDPxMyc6VTnanSll30t5cs8jnWrPT0XgxYLuvZ8bUADHhf4AjUjp9+mwJazAAAAAElFTkSuQmCC",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQMAAADOtka5AAAABlBMVEX///8felz1tbuQAAAD0ElEQVR42u2c0XGcMBCGVzIT82Y6CCWkg1BKOrFKSSmkg5RACUyeSAajPMSZ8QmQfqQTp7N/PQL+rH93tSvtcaespA0tBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQQAABBBBAAAEEEEAAAQQQcH2AUkop1eEA5bwJo0RE5HFKlDCn2mBJBdhkL5hUQJ8KGG4eiePNZzAxHxxYTcVKWO5fgmUkHkiK5Umw1trpSFremkFVhBeGm85AF2GDMQWgipAwJQFMCRLm286gK8EGSxKgvcIMrPIPc5EE3QFkk6f/z27OoAkDfqV6wSa70aQCeh+gBgBD6gzGVMDkA1QlLKbgmH0AfRcS8gLUXUiovABzwgzqwuMAqG1N4RLaE2bQBrOX5+D2UoVm0GDZKElCFwSYjEacggCgtpn8kdinACqssKZIUGHAkCJBY5uLFAk6DBgzRmIfBIRrW3VCaUPPbXZzGJFHuzvkzd1YCXVYwpxkgw7aqad4oTnBjQt2R0tcbWtPkGCTAA1a2aIldADAZEsoEwAI1jZzxl65h9Ktlpja9iZp5pQwpAA0WtliJWgEMGaLxB4AhGpbdT03Krs7hd2Pfi/uRX48UJ8SiXMSoAMrW6yEBgEsuSJxgQAtWNmyutFC7tVBMwe8nPXsbFIANVjZYiWYc2zQI8lWB5NeIGVmlTAgl3XUKtUnSRhTAAr1bpyE6oo22Cttntp2eUdHreX6JDfOSKrU4aznz5hZJSypAAirw8XLfzOrDSziXA14yuvjvG1hA7RGNLBevOS8EvoskTiCgAqrbJltMAAXdQxZI1nZ1+N6mM+wgcIK0/t+3dhAla1oCR1U2YqW0EKF6X1HYgNVtvdgg92cKL9raOOgobzlyXY6QpzGHlPY3GLawjUI6KAQ2/fCvhvQTzgeoeuKP0ZKAAEEEPBxAD/cvd7L+nnrGYs8rN7i/eq+SuADjCLP7psH7msJOnDK7d2qOB+xwXeRnxcX/oi8HLGBuDMeZSUq1ISZVyf3HpewiNt2Gg6cnV//u111JEbcBqO4kmVlFZu/r9y7m6MZBwxuv2ERwbt5RSzn3u36zKtdYgkSxL+WLuPmn5zn8wKJgLsB+ALJiLz5usjrV+7cvyjbBp17SKw2TrRlS2g3e0YaBzTuCVpt9BWyBtK0um+cyAoEUrVyWrfuL4Ua2Hpl1hYHqJXJmo2+hPWvpqeVVY7s0r6JfLm48Enk4UgkNu6E1UZ7KetO1fafnQuzch9hD4UAAggggAACCCCAAAIIIIAAAggggAACCCCAAAIIIIAAAj4s4C8JiB6P71AxjAAAAABJRU5ErkJggg==",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
