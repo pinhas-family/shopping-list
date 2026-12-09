@@ -230,7 +230,7 @@ $("clearDone").onclick = async function(){
   if (!d.length) return toast("אין פריטים שנקנו");
   if (this.dataset.arm !== "1") { this.dataset.arm = "1"; this.textContent = `להסיר ${d.length}? לחצו שוב`; setTimeout(() => { this.dataset.arm = ""; this.textContent = "נקה שנקנו"; }, 4000); return; }
   this.dataset.arm = ""; this.textContent = "נקה שנקנו";
-  softDelete(d, `${d.length} פריטים הוסרו`);
+  softDelete(d, d.length === 1 ? "פריט אחד הוסר" : `${d.length} פריטים הוסרו`);
 };
 function softDelete(list, msg){
   const now = Date.now(), b = writeBatch(db); list.forEach(i => b.update(doc(db, "items", i.id), { deleted: true, deletedAt: now, deletedBy: auth.currentUser.email }));
@@ -256,7 +256,7 @@ async function newList(){
   if (!r) return;
   const ref = doc(collection(db, "items"));
   setDoc(ref, { kind: "list", name: r, text: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
-  setList(ref.id);
+  window.__pend = ref.id; setList(ref.id);
 }
 $("listMenu").onclick = async () => {
   const act = await ask(listName(curList), null, [["שינוי שם", "rename"], [isArch(curList) ? "החזר לפעילה" : "העבר לארכיון", "arch"], ["ביטול", null, "ghost"]]);
@@ -331,7 +331,7 @@ function trashRow(i){
   li.append(t, b); return li;
 }
 function render(){
-  if (curList !== MAIN && !lists.some(l => l.id === curList)) curList = MAIN;
+  if (lists.some(l => l.id === curList)) window.__pend = ""; else if (curList !== MAIN && curList !== window.__pend) curList = MAIN;
   renderListSel();
   const mine = allDocs.filter(i => i.kind !== "list" && listOf(i) === curList);
   items = mine.filter(i => !i.deleted);
