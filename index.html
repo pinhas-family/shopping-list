@@ -59,6 +59,19 @@ li.item:last-child{border-bottom:0}
 #offline{display:none;background:#fbf1de;color:var(--am);border-radius:10px;padding:6px 12px;font-size:13px;margin-bottom:8px}
 .toast{position:fixed;bottom:20px;inset-inline:0;margin:auto;width:max-content;max-width:90%;background:#222;color:#fff;border-radius:10px;padding:10px 16px;display:none}
 [hidden]{display:none!important}
+.lists-bar{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.lists-bar select{flex:1;min-width:0;font-weight:600}
+.toast button{background:none;border:0;color:#8fe3c0;font-weight:700;text-decoration:underline;padding:0 0 0 10px;margin-inline-start:12px}
+.trash{margin-top:16px}
+.trash summary{color:var(--mu);font-size:14px;padding:6px 4px;cursor:pointer}
+li.gone .txt{color:var(--mu)}
+.rs{background:transparent;border:1px solid var(--g);color:var(--g);border-radius:8px;padding:4px 10px;font-size:14px}
+.arch{background:#fbf1de;color:var(--am);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.arch .sp{flex:1}
+dialog{border:0;border-radius:14px;padding:18px;max-width:340px;width:90%;box-shadow:0 10px 40px #0004}
+dialog::backdrop{background:#0005}
+dialog h3{margin:0 0 10px}
+.dlgrow{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -81,6 +94,11 @@ li.item:last-child{border-bottom:0}
       <button class="btn ghost" id="logout" type="button">יציאה</button>
     </header>
     <div id="offline">אין חיבור. השינויים יסתנכרנו כשהחיבור יחזור.</div>
+    <div class="lists-bar">
+      <select id="listSel" aria-label="רשימה"></select>
+      <button class="btn ghost" id="listMenu" type="button" aria-label="אפשרויות רשימה">⋯</button>
+    </div>
+    <div class="arch" id="archBanner" hidden><span>הרשימה הזו בארכיון</span><span class="sp"></span><button class="rs" id="unarchive" type="button">החזר לפעילה</button></div>
     <form class="add card" id="addForm">
       <input id="newText" type="text" placeholder="מה צריך לקנות?" autocomplete="off" enterkeyhint="done">
       <button class="btn" type="submit">הוספה</button>
@@ -97,12 +115,13 @@ li.item:last-child{border-bottom:0}
   </section>
 </div>
 <div class="toast" id="toast"></div>
+<dialog id="dlg"><h3 id="dlgT"></h3><div id="dlgB"></div><div class="dlgrow" id="dlgBtns"></div></dialog>
 
 <script type="module">
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
@@ -143,9 +162,13 @@ fillCats($("newCat"), "אחר");
 let catManual = false;
 $("newCat").addEventListener("change", () => { catManual = true; });
 $("newText").addEventListener("input", () => { if (!catManual) $("newCat").value = guessCat($("newText").value) || "אחר"; });
-let items = [], unsub = null, sortByDate = true, hideDone = false;
+let allDocs = [], items = [], trash = [], lists = [], unsub = null, sortByDate = true, hideDone = false;
+const MAIN = "main";
+let curList = localStorage.getItem("curList") || MAIN;
+const listOf = i => i.listId || MAIN;
 
-function toast(m){ const t=$("toast"); t.textContent=m; t.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display="none",3000); }
+function toast(m, undoFn){ const t=$("toast"); t.textContent=m; if (undoFn) { const b=document.createElement("button"); b.type="button"; b.textContent="ביטול"; b.onclick=()=>{ t.style.display="none"; undoFn(); }; t.append(b); } t.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display="none", undoFn ? 10000 : 3000); }
+function ask(title, bodyEl, buttons){ return new Promise(res => { const d=$("dlg"); $("dlgT").textContent=title; const b=$("dlgB"); b.textContent=""; if (bodyEl) b.append(bodyEl); const bt=$("dlgBtns"); bt.textContent=""; buttons.forEach(([label,val,cls]) => { const x=document.createElement("button"); x.type="button"; x.className="btn"+(cls?" "+cls:""); x.textContent=label; x.onclick=()=>{ d.close(); res(typeof val==="function"?val():val); }; bt.append(x); }); d.onclose=()=>res(null); d.showModal(); }); }
 function show(which){ for (const id of ["loading","login","app"]) $(id).hidden = id !== which; }
 function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function fmt(d){ const [y,m,dd]=d.split("-").map(Number); return new Date(y,m-1,dd).toLocaleDateString("he-IL",{weekday:"short",day:"numeric",month:"numeric"}); }
@@ -158,10 +181,14 @@ const ERR = {
 
 onAuthStateChanged(auth, user => {
   if (unsub) { unsub(); unsub = null; }
-  if (!user) { items = []; show("login"); return; }
+  if (!user) { allDocs = []; items = []; lists = []; show("login"); return; }
   show("app");
   unsub = onSnapshot(query(col, orderBy("createdAt", "asc")), snap => {
-    items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    lists = allDocs.filter(d => d.kind === "list");
+    const cut = Date.now() - 30*86400000;
+    const old = allDocs.filter(d => d.kind !== "list" && d.deleted && d.deletedAt && d.deletedAt < cut);
+    if (old.length) { const b = writeBatch(db); old.slice(0, 400).forEach(d => b.delete(doc(db, "items", d.id))); b.commit().catch(() => {}); }
     render();
   }, err => { console.error(err); toast(err.code === "permission-denied" ? "אין הרשאה. האימייל שלך לא ברשימת המשפחה" : "שגיאה בטעינה"); });
 });
@@ -191,7 +218,7 @@ $("addForm").addEventListener("submit", async e => {
   $("newText").value = ""; $("newDue").value = "";
   try {
     // Offline writes resolve only when the server confirms, so do not await forever.
-    addDoc(col, { text, done: false, due, cat, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("ההוספה נכשלה"));
+    addDoc(col, { text, done: false, due, cat, listId: curList, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("ההוספה נכשלה"));
   } catch { toast("ההוספה נכשלה"); }
   $("newText").focus();
 });
@@ -201,11 +228,61 @@ $("hideDone").onclick = () => { hideDone = !hideDone; $("hideDone").classList.to
 $("clearDone").onclick = async function(){
   const d = items.filter(i => i.done);
   if (!d.length) return toast("אין פריטים שנקנו");
-  if (this.dataset.arm !== "1") { this.dataset.arm = "1"; this.textContent = `למחוק ${d.length}? לחצו שוב`; setTimeout(() => { this.dataset.arm = ""; this.textContent = "נקה שנקנו"; }, 4000); return; }
+  if (this.dataset.arm !== "1") { this.dataset.arm = "1"; this.textContent = `להסיר ${d.length}? לחצו שוב`; setTimeout(() => { this.dataset.arm = ""; this.textContent = "נקה שנקנו"; }, 4000); return; }
   this.dataset.arm = ""; this.textContent = "נקה שנקנו";
-  const b = writeBatch(db); d.forEach(i => b.delete(doc(db, "items", i.id)));
-  b.commit().catch(() => toast("המחיקה נכשלה"));
+  softDelete(d, `${d.length} פריטים הוסרו`);
 };
+function softDelete(list, msg){
+  const now = Date.now(), b = writeBatch(db); list.forEach(i => b.update(doc(db, "items", i.id), { deleted: true, deletedAt: now, deletedBy: auth.currentUser.email }));
+  b.commit().catch(() => toast("המחיקה נכשלה"));
+  toast(msg, () => restore(list));
+}
+function restore(list){
+  const b = writeBatch(db); list.forEach(i => b.update(doc(db, "items", i.id), { deleted: false, deletedAt: 0 }));
+  b.commit().then(() => toast("שוחזר")).catch(() => toast("השחזור נכשל"));
+}
+
+// ---- multiple lists ----
+const listName = id => id === MAIN ? ((lists.find(l => l.id === MAIN) || {}).name || "הרשימה הראשית") : ((lists.find(l => l.id === id) || {}).name || "רשימה");
+const isArch = id => !!(lists.find(l => l.id === id) || {}).archived;
+function setList(id){ curList = id; localStorage.setItem("curList", id); render(); }
+$("listSel").onchange = async function(){
+  if (this.value === "__new") { this.value = curList; return newList(); }
+  setList(this.value);
+};
+async function newList(){
+  const inp = document.createElement("input"); inp.type = "text"; inp.placeholder = "שם הרשימה (למשל: קניות לשבת)"; inp.maxLength = 40;
+  const r = await ask("רשימה חדשה", inp, [["ביטול", null, "ghost"], ["יצירה", () => inp.value.trim() || null]]);
+  if (!r) return;
+  const ref = doc(collection(db, "items"));
+  setDoc(ref, { kind: "list", name: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
+  setList(ref.id);
+}
+$("listMenu").onclick = async () => {
+  const act = await ask(listName(curList), null, [["שינוי שם", "rename"], [isArch(curList) ? "החזר לפעילה" : "העבר לארכיון", "arch"], ["ביטול", null, "ghost"]]);
+  if (act === "rename") {
+    const inp = document.createElement("input"); inp.type = "text"; inp.value = listName(curList); inp.maxLength = 40;
+    const r = await ask("שם הרשימה", inp, [["ביטול", null, "ghost"], ["שמירה", () => inp.value.trim() || null]]);
+    if (r) setDoc(doc(db, "items", curList), { kind: "list", name: r, archived: isArch(curList), createdAt: (lists.find(l => l.id === curList) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
+  } else if (act === "arch") setArchived(curList, !isArch(curList));
+};
+function setArchived(id, v){
+  setDoc(doc(db, "items", id), { kind: "list", name: listName(id), archived: v, createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל"));
+  toast(v ? "הרשימה הועברה לארכיון" : "הרשימה הוחזרה לפעילה", () => setArchived(id, !v));
+}
+$("unarchive").onclick = () => setArchived(curList, false);
+function renderListSel(){
+  const sel = $("listSel"); sel.textContent = "";
+  const add = (v, t, par) => { const o = document.createElement("option"); o.value = v; o.textContent = t; if (v === curList) o.selected = true; (par || sel).append(o); };
+  const byDate = (a, b) => (a.createdAt && a.createdAt.seconds || 9e9) - (b.createdAt && b.createdAt.seconds || 9e9);
+  const act = lists.filter(l => l.id !== MAIN && !l.archived).sort(byDate);
+  if (!isArch(MAIN)) add(MAIN, listName(MAIN));
+  act.forEach(l => add(l.id, l.name));
+  const arch = lists.filter(l => l.archived).sort(byDate);
+  if (arch.length) { const g = document.createElement("optgroup"); g.label = "ארכיון"; arch.forEach(l => add(l.id, l.name, g)); sel.append(g); }
+  add("__new", "＋ רשימה חדשה…");
+  sel.value = curList;
+}
 
 function sorted(list){
   const l = [...list];
@@ -235,7 +312,7 @@ function row(i){
   if (i.createdBy) { const w = document.createElement("span"); w.className = "who"; w.textContent = shortName(i.createdBy); meta.append(w); }
   body.append(t, meta);
   const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.setAttribute("aria-label", "מחק"); del.textContent = "✕";
-  del.onclick = () => { if (del.dataset.arm !== "1") { del.dataset.arm = "1"; del.textContent = "למחוק?"; del.style.color = "var(--rd)"; setTimeout(() => { del.dataset.arm = ""; del.textContent = "✕"; del.style.color = ""; }, 3000); return; } deleteDoc(doc(db, "items", i.id)).catch(() => toast("המחיקה נכשלה")); };
+  del.onclick = () => { if (del.dataset.arm !== "1") { del.dataset.arm = "1"; del.textContent = "למחוק?"; del.style.color = "var(--rd)"; setTimeout(() => { del.dataset.arm = ""; del.textContent = "✕"; del.style.color = ""; }, 3000); return; } softDelete([i], "הפריט הוסר"); };
   li.append(chk, body, del);
   return li;
 }
@@ -247,13 +324,38 @@ function section(title, list){
   list.forEach(i => ul.append(row(i))); c.append(ul); frag.append(c); return frag;
 }
 
+function trashRow(i){
+  const li = document.createElement("li"); li.className = "item gone";
+  const t = document.createElement("div"); t.className = "body txt"; t.textContent = i.text;
+  const b = document.createElement("button"); b.type = "button"; b.className = "rs"; b.textContent = "שחזר"; b.onclick = () => restore([i]);
+  li.append(t, b); return li;
+}
 function render(){
+  if (curList !== MAIN && !lists.some(l => l.id === curList)) curList = MAIN;
+  renderListSel();
+  const mine = allDocs.filter(i => i.kind !== "list" && listOf(i) === curList);
+  items = mine.filter(i => !i.deleted);
+  trash = mine.filter(i => i.deleted).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
+  const arch = isArch(curList);
+  $("archBanner").hidden = !arch; $("addForm").hidden = arch;
   const open = items.filter(i => !i.done), done = items.filter(i => i.done);
   $("count").textContent = open.length ? `${open.length} לקנות` + (done.length ? ` · ${done.length} נקנו` : "") : (done.length ? "הכל נקנה 🎉" : "");
   const box = $("lists"); box.textContent = "";
-  if (!items.length) { const e = document.createElement("div"); e.className = "empty card"; e.textContent = "הרשימה ריקה. הוסיפו את הפריט הראשון."; box.append(e); return; }
-  CATS.forEach(c => { const l = open.filter(i => catOf(i) === c); if (l.length) box.append(section(c, sorted(l))); });
-  if (done.length && !hideDone) box.append(section("נקנו", sorted(done)));
+  if (!items.length) { const e = document.createElement("div"); e.className = "empty card"; e.textContent = arch ? "הרשימה ריקה." : "הרשימה ריקה. הוסיפו את הפריט הראשון."; box.append(e); }
+  else {
+    CATS.forEach(c => { const l = open.filter(i => catOf(i) === c); if (l.length) box.append(section(c, sorted(l))); });
+    if (done.length && !hideDone) box.append(section("נקנו", sorted(done)));
+  }
+  if (trash.length) {
+    const det = document.createElement("details"); det.className = "trash";
+    if (window.__trashOpen) det.open = true;
+    det.ontoggle = () => { window.__trashOpen = det.open; };
+    const sm = document.createElement("summary"); sm.textContent = `🗑 הוסרו לאחרונה (${trash.length})`;
+    const c = document.createElement("div"); c.className = "card"; const ul = document.createElement("ul");
+    trash.forEach(i => ul.append(trashRow(i))); c.append(ul);
+    const note = document.createElement("div"); note.className = "sub"; note.style.margin = "6px 4px"; note.textContent = "פריטים שהוסרו נשמרים 30 יום.";
+    det.append(sm, c, note); box.append(det);
+  }
 }
 
 window.addEventListener("online", () => $("offline").style.display = "none");
