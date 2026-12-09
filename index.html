@@ -255,7 +255,7 @@ async function newList(){
   const r = await ask("רשימה חדשה", inp, [["ביטול", null, "ghost"], ["יצירה", () => inp.value.trim() || null]]);
   if (!r) return;
   const ref = doc(collection(db, "items"));
-  setDoc(ref, { kind: "list", name: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
+  setDoc(ref, { kind: "list", name: r, text: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
   setList(ref.id);
 }
 $("listMenu").onclick = async () => {
@@ -263,11 +263,11 @@ $("listMenu").onclick = async () => {
   if (act === "rename") {
     const inp = document.createElement("input"); inp.type = "text"; inp.value = listName(curList); inp.maxLength = 40;
     const r = await ask("שם הרשימה", inp, [["ביטול", null, "ghost"], ["שמירה", () => inp.value.trim() || null]]);
-    if (r) setDoc(doc(db, "items", curList), { kind: "list", name: r, archived: isArch(curList), createdAt: (lists.find(l => l.id === curList) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
+    if (r) setDoc(doc(db, "items", curList), { kind: "list", name: r, text: r, archived: isArch(curList), createdAt: (lists.find(l => l.id === curList) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
   } else if (act === "arch") setArchived(curList, !isArch(curList));
 };
 function setArchived(id, v){
-  setDoc(doc(db, "items", id), { kind: "list", name: listName(id), archived: v, createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל"));
+  setDoc(doc(db, "items", id), { kind: "list", name: listName(id), text: listName(id), archived: v, createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל"));
   toast(v ? "הרשימה הועברה לארכיון" : "הרשימה הוחזרה לפעילה", () => setArchived(id, !v));
 }
 $("unarchive").onclick = () => setArchived(curList, false);
