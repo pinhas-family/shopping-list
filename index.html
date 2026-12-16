@@ -196,6 +196,7 @@ let catManual = false;
 $("newCat").addEventListener("change", () => { catManual = true; });
 $("newText").addEventListener("input", () => { if (!catManual) $("newCat").value = guessCat($("newText").value) || "אחר"; });
 let allDocs = [], items = [], trash = [], lists = [], purchases = [], unsub = null, sortByDate = true, hideDone = false;
+const bfTried = new Set();
 const MAIN = "main";
 let curList = localStorage.getItem("curList") || MAIN;
 const listOf = i => i.listId || MAIN;
@@ -224,10 +225,12 @@ onAuthStateChanged(auth, user => {
     // creator/date get attributed to him with the backfill date, marked so the UI shows it
     // as an assignment, not an original creation date. Existing values are never overwritten.
     const EHUD = "ehud@pinhas.shoppinglist", BF_DATE = new Date("2026-12-16T00:00:00+02:00");
-    if (!lists.some(l => l.id === MAIN)) {
+    if (!lists.some(l => l.id === MAIN) && !bfTried.has(MAIN)) {
+      bfTried.add(MAIN);
       setDoc(doc(db, "items", MAIN), { kind: "list", name: "הרשימה הראשית", text: "הרשימה הראשית", archived: false, createdBy: EHUD, createdAt: BF_DATE, metaBackfilled: true }).catch(() => {});
     }
-    lists.filter(l => !l.createdBy || !l.createdAt).forEach(l => {
+    lists.filter(l => (!l.createdBy || !l.createdAt) && !bfTried.has(l.id)).forEach(l => {
+      bfTried.add(l.id);
       const up = { metaBackfilled: true };
       if (!l.createdBy) up.createdBy = EHUD;
       if (!l.createdAt) up.createdAt = BF_DATE;
@@ -441,12 +444,18 @@ function listRow(l, archived){
   r.append(body, rn, ar);
   return r;
 }
+let lvSig = "";
 function renderListsView(){
   const mainDoc = lists.find(l => l.id === MAIN) || { id: MAIN };
   const byDate = (a, b) => (a.createdAt && a.createdAt.seconds || 9e9) - (b.createdAt && b.createdAt.seconds || 9e9);
   const act = [mainDoc, ...lists.filter(l => l.id !== MAIN && !l.archived).sort(byDate)].filter(l => !l.archived);
   const arch = lists.filter(l => l.archived && l.id !== MAIN).sort(byDate);
   if (mainDoc.archived) arch.unshift(mainDoc);
+  // Rebuild only when what the view shows actually changes, so unrelated
+  // snapshots (someone adding or checking items elsewhere) don't flicker it.
+  const sig = curList + "|" + act.map(l => l.id + ":a:" + listName(l.id) + ":" + listMeta(l)).join("|") + "#" + arch.map(l => l.id + ":r:" + listName(l.id) + ":" + listMeta(l)).join("|");
+  if (sig === lvSig) return;
+  lvSig = sig;
   const av = $("lvActive"); av.textContent = "";
   const card = document.createElement("div"); card.className = "card";
   act.forEach(l => card.append(listRow(l, false)));
