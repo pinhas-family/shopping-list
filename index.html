@@ -94,8 +94,8 @@ dialog h3{margin:0 0 10px}
 .dlgrow{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
 
 /* Shopping screen only. The account, lists overview and dialogs keep their styles. */
-body:has(#app:not([hidden])){background:#f5f4f0}
-#app{--g:#16634a;--gl:#e7f2eb;--tx:#152820;--mu:#52675d;--ln:#dce5dd;--card:#fff;color:var(--tx);padding:2px 2px 0}
+body:has(#app:not([hidden])){background:#f3f7fc}
+#app{--g:#1757a5;--gl:#e3efff;--tx:#152820;--mu:#45576f;--ln:#d4e1f0;--am:#80520c;--bg:#ecf3fc;--card:#fff;color:var(--tx);padding:2px 2px 0}
 #app header{padding:8px 0 15px;gap:10px}
 #app .shop-title{display:flex;align-items:center;gap:9px;min-width:0}
 #app h1{font-size:clamp(20px,6.8vw,28px);line-height:1.22;font-weight:800}
@@ -110,10 +110,10 @@ body:has(#app:not([hidden])){background:#f5f4f0}
 #app details[open]>summary .chev{transform:translateY(2px) rotate(225deg)}
 #app .card{border-radius:17px}
 #app form.add{padding:11px;margin-bottom:18px;gap:7px}
-#app #newText{min-width:0;min-height:48px;background:#f5f8f5;border-radius:12px;padding:9px 7px;font-size:16px}
+#app #newText{min-width:0;min-height:48px;background:#f2f7fd;border-radius:12px;padding:9px 7px;font-size:16px}
 #app #newText::placeholder{color:var(--mu);opacity:1;font-size:clamp(13px,3.4vw,16px)}
 #app .add>.btn,#app .mic{padding:0 8px;border-radius:12px;min-height:48px}
-#app .mic{color:var(--tx);background:#fdfefd}
+#app .mic{color:var(--g);background:#e8f1fe}
 #app .mic.on{color:#fff;background:var(--rd)}
 #app .add-options{grid-column:1/-1;color:var(--mu);min-width:0}
 #app .add-options summary,#app .shop-actions summary,#app .shop-done summary{list-style:none;cursor:pointer}
@@ -124,15 +124,21 @@ body:has(#app:not([hidden])){background:#f5f4f0}
 #app .shop-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 0 12px}
 #app .shop-tools h2{font-size:22px;line-height:1.2;margin:0 0 3px;font-weight:800}
 #app .shop-actions{position:relative;z-index:2}
-#app .shop-actions summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 10px;background:var(--card);border:1px solid var(--ln);border-radius:12px;font-weight:700;font-size:14px}
-#app .shop-actions[open] summary{background:var(--gl);color:var(--g);border-color:#c4ddcd}
-#app .shop-menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);width:214px;padding:6px 9px;background:var(--card);border:1px solid #d0dfd3;border-radius:14px;box-shadow:0 10px 24px #173f2d24}
+#app .shop-actions summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 10px;background:#e8f1fe;color:var(--g);border:1px solid var(--ln);border-radius:12px;font-weight:700;font-size:14px}
+#app .shop-actions[open] summary{background:var(--gl);color:var(--g);border-color:#b7d1f4}
+#app .shop-menu{position:absolute;inset-inline-end:0;top:calc(100% + 6px);width:214px;padding:6px 9px;background:var(--card);border:1px solid #bfd4ee;border-radius:14px;box-shadow:0 10px 24px #183b6824}
 #app .shop-menu button{display:flex;align-items:center;gap:8px;min-height:44px;width:100%;padding:6px 8px;background:transparent;border:0;color:var(--tx);text-align:start}
 #app .shop-menu svg{width:17px;height:17px;flex:none}
 #app .shop-menu button[aria-pressed=true]{color:var(--g);font-weight:650}
 #app #clearDone{color:#a33226;border-top:1px solid var(--ln);margin-top:3px;padding-top:8px}
 #app :focus-visible{outline:2px solid var(--g);outline-offset:2px}
-#app .sec{font-size:14px;margin:13px 2px 6px;font-weight:750}
+#app .sec{font-size:14px;margin:13px 2px 6px;font-weight:750;color:var(--g)}
+#app .sec[data-category="מוצרי חלב"],#app .sec[data-category="קפואים"]{color:#215d9c}
+#app .sec[data-category="בשר ודגים"]{color:#993e45}
+#app .sec[data-category="לחם ומאפים"],#app .sec[data-category="מזווה ויבשים"]{color:#9a4813}
+#app .sec[data-category="משקאות"],#app .sec[data-category="ניקיון"]{color:#176779}
+#app .sec[data-category="טואלטיקה והיגיינה"]{color:#734293}
+#app .sec[data-category="אחר"]{color:var(--mu)}
 #app .card>ul{padding-inline:8px}
 #app li.item{padding:8px 3px;min-height:61px;gap:6px}
 #app .txt{font-size:17px;font-weight:700;line-height:1.25}
@@ -144,13 +150,14 @@ body:has(#app:not([hidden])){background:#f5f4f0}
 #app .added{padding:0;font-size:12px;order:-1}
 #app .catsel{max-width:100%;min-height:22px}
 #app .shop-done{margin-top:12px}
-#app .shop-done>summary{display:flex;gap:12px;align-items:center;min-height:44px;padding:8px 15px;background:#fff;border:1px solid var(--ln);border-radius:16px;color:var(--mu);font-weight:700}
+#app .shop-done>summary{display:flex;gap:12px;align-items:center;min-height:44px;padding:8px 15px;background:#e8f1fe;border:1px solid var(--ln);border-radius:16px;color:var(--mu);font-weight:700}
 #app .shop-done>.card{margin-top:6px}
 @media(max-width:350px){
   #app #newText{grid-column:1/-1}
   #app form.add{grid-template-columns:1fr}
   #app form.add:has(.mic:not([hidden])){grid-template-columns:44px 1fr}
 }
+#app .shop-icon{background:#fff0df;color:#934015}
 </style>
 </head>
 <body>
@@ -607,7 +614,7 @@ function row(i){
 
 function section(title, list){
   const frag = document.createDocumentFragment();
-  if (title) { const h = document.createElement("div"); h.className = "sec"; h.textContent = title; frag.append(h); }
+  if (title) { const h = document.createElement("div"); h.className = "sec"; h.dataset.category = title; h.textContent = title; frag.append(h); }
   const c = document.createElement("div"); c.className = "card"; const ul = document.createElement("ul");
   list.forEach(i => ul.append(row(i))); c.append(ul); frag.append(c); return frag;
 }
