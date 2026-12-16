@@ -25,7 +25,8 @@ button{cursor:pointer}
 .btn.ghost{background:transparent;color:var(--g);border:1px solid var(--ln);padding:6px 12px;font-weight:500;font-size:14px}
 .btn:disabled{opacity:.5}
 .card{background:var(--card);border:1px solid var(--ln);border-radius:14px}
-form.add{padding:10px;display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:12px}
+form.add{padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px}
+.add:has(.mic:not([hidden])){grid-template-columns:minmax(0,1fr) auto auto}
 .mic{background:#fff;border:1px solid var(--ln);border-radius:10px;padding:0 14px;font-size:20px}
 .mic.on{background:var(--rd);border-color:var(--rd);color:#fff;animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.55}}
@@ -132,7 +133,7 @@ dialog h3{margin:0 0 10px}
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
@@ -221,46 +222,45 @@ $("resetBtn").onclick = async () => {
 };
 $("logout").onclick = () => signOut(auth);
 
-function addItem(text, due, cat){
-  // Offline writes resolve only when the server confirms, so do not await forever.
-  addDoc(col, { text, done: false, due: due || "", cat: cat || "אחר", listId: curList, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("ההוספה נכשלה"));
+function addItem(text, due, cat, listId = curList){
+  if (!auth.currentUser || isArch(listId)) return Promise.reject(new Error("List unavailable"));
+  return addDoc(col, { text, done: false, due: due || "", cat: cat || "אחר", listId, createdBy: auth.currentUser.email, createdAt: serverTimestamp() });
 }
-$("addForm").addEventListener("submit", async e => {
+$("addForm").addEventListener("submit", e => {
   e.preventDefault();
   const text = $("newText").value.trim();
   if (!text) return;
   const due = $("newDue").value || "";
   const cat = $("newCat").value; catManual = false; $("newCat").value = "אחר";
   $("newText").value = ""; $("newDue").value = "";
-  addItem(text, due, cat);
+  addItem(text, due, cat).catch(() => toast("ההוספה נכשלה"));
   $("newText").focus();
 });
 
-// ---- voice input (Web Speech API; hidden where unsupported) ----
+// Hebrew browser dictation. Only finalized recognition results can add an item.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SR) {
   const mic = $("micBtn"); mic.hidden = false;
-  const rec = new SR(); rec.lang = "he-IL"; rec.interimResults = true; rec.continuous = false;
-  let listening = false, heard = false, finalText = "";
-  mic.onclick = () => { if (listening) { rec.stop(); return; } heard = false; finalText = ""; try { rec.start(); } catch {} };
-  rec.onstart = () => { listening = true; mic.classList.add("on"); mic.textContent = "⏹"; };
-  rec.onresult = e => {
-    heard = true;
-    let interim = "";
-    for (const r of e.results) { if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
-    const shown = (finalText + interim).trim();
-    if (shown) { $("newText").value = shown; if (!catManual) $("newCat").value = guessCat(shown) || "אחר"; }
-  };
-  rec.onerror = e => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") { mic.hidden = true; toast("אין הרשאה למיקרופון"); }
-    else if (e.error === "no-speech") toast("לא נשמע דבר, נסו שוב");
-    else if (e.error !== "aborted") toast("הזיהוי נכשל, נסו שוב");
-  };
-  rec.onend = () => {
-    listening = false; mic.classList.remove("on"); mic.textContent = "🎤";
-    if (!heard) return;
-    const text = finalText.trim() || $("newText").value.trim();
-    if (text) { addItem(text, "", guessCat(text) || "אחר"); $("newText").value = ""; $("newCat").value = "אחר"; catManual = false; toast("נוסף: " + text); }
+  let current = null;
+  mic.onclick = () => {
+    if (current) { try { current.rec.stop(); } catch {} return; }
+    const listId = curList, uid = auth.currentUser?.uid;
+    if (!uid || isArch(listId)) return;
+    const rec = new SR(); rec.lang = "he-IL"; rec.interimResults = false; rec.continuous = false;
+    const session = {rec, text: "", failed: false}; current = session;
+    mic.classList.add("on"); mic.textContent = "⏹"; mic.setAttribute("aria-label", "הפסקת הקלטה");
+    const reset = () => { if (current === session) current = null; mic.classList.remove("on"); mic.textContent = "🎤"; mic.setAttribute("aria-label", "הוספה בדיבור"); };
+    const fallback = "ההכתבה לא זמינה. אפשר להשתמש במיקרופון של המקלדת.";
+    rec.onresult = e => { session.text = Array.from(e.results).filter(r => r.isFinal).map(r => r[0].transcript.trim()).filter(Boolean).join(" "); };
+    rec.onerror = e => { session.failed = true; if (e.error !== "aborted") toast(e.error === "no-speech" ? "לא נשמע דבר. נסו שוב." : fallback); };
+    rec.onend = () => {
+      if (current !== session) return;
+      reset();
+      if (session.failed || !session.text || auth.currentUser?.uid !== uid) return;
+      if (curList !== listId || isArch(listId)) { toast("הרשימה השתנתה. נסו שוב ברשימה הרצויה."); return; }
+      addItem(session.text, "", guessCat(session.text), listId).then(() => toast("נוסף: " + session.text)).catch(() => toast("ההוספה נכשלה"));
+    };
+    try { rec.start(); } catch { reset(); toast(fallback); }
   };
 }
 
@@ -283,35 +283,59 @@ function restore(list){
   b.commit().then(() => toast("שוחזר")).catch(() => toast("השחזור נכשל"));
 }
 
-// ---- purchases: finish a shopping trip, keep history ----
+// A trip snapshots each full item, then removes it from the active list atomically.
+let closingTrip = false;
 $("finishTrip").onclick = async () => {
-  const d = items.filter(i => i.done);
-  if (!d.length) return toast("אין פריטים שנקנו");
-  const r = await ask("סיום קנייה", null, [["ביטול", null, "ghost"], [`סיום קנייה (${d.length} פריטים)`, "ok"]]);
-  if (r === "ok") finishTrip(d);
+  if (closingTrip || !auth.currentUser || isArch(curList)) return;
+  const listId = curList, uid = auth.currentUser.uid, email = auth.currentUser.email;
+  const done = items.filter(i => i.done);
+  if (!done.length) return toast("סמנו קודם את הפריטים שנקנו");
+  if (done.length > 400) return toast("אפשר לסיים קנייה של עד 400 פריטים");
+  closingTrip = true; $("finishTrip").disabled = true;
+  try {
+    const note = document.createElement("p"); note.textContent = "רק הפריטים שסומנו כנקנו יעברו להיסטוריה. השאר יישארו ברשימה.";
+    const r = await ask("סיום קנייה", note, [["ביטול", null, "ghost"], [`שמירת קנייה (${done.length})`, "ok"]]);
+    if (r !== "ok" || auth.currentUser?.uid !== uid || curList !== listId || isArch(listId)) return;
+    const ref = doc(col), name = listName(listId);
+    await runTransaction(db, async tx => {
+      const rows = await Promise.all(done.map(i => tx.get(doc(col, i.id))));
+      if (rows.some(d => !d.exists() || !d.data().done || d.data().deleted || listOf(d.data()) !== listId)) throw new Error("items_changed");
+      const snapshots = rows.map(d => ({ id: d.id, ...d.data() }));
+      tx.set(ref, { kind: "purchase", listId, listName: name, items: snapshots, count: snapshots.length, by: email, text: "קנייה", createdAt: serverTimestamp() });
+      rows.forEach(d => tx.delete(d.ref));
+    });
+    toast("הקנייה נשמרה בהיסטוריה", () => undoTrip(ref));
+  } catch (err) { toast(err.message === "items_changed" ? "הפריטים השתנו. בדקו את הרשימה ונסו שוב." : "לא ניתן לשמור את הקנייה כרגע. בדקו את החיבור ונסו שוב."); }
+  finally { closingTrip = false; $("finishTrip").disabled = false; }
 };
-function finishTrip(done){
-  const b = writeBatch(db);
-  const ref = doc(collection(db, "items"));
-  const snap = done.map(i => ({ text: i.text, cat: catOf(i), due: i.due || "" }));
-  b.set(ref, { kind: "purchase", listId: curList, listName: listName(curList), items: snap, count: snap.length, by: auth.currentUser.email, text: "קנייה", createdAt: serverTimestamp() });
-  done.forEach(i => b.delete(doc(db, "items", i.id)));
-  b.commit().catch(() => toast("השמירה נכשלה"));
-  toast(snap.length === 1 ? "הקנייה נשמרה להיסטוריה" : `הקנייה נשמרה להיסטוריה (${snap.length} פריטים)`, () => undoTrip(ref.id, done));
+async function undoTrip(ref){
+  try {
+    await runTransaction(db, async tx => {
+      const purchase = await tx.get(ref);
+      if (!purchase.exists() || purchase.data().kind !== "purchase") throw new Error("missing_trip");
+      const rows = purchase.data().items;
+      const original = await Promise.all(rows.map(i => tx.get(doc(col, i.id))));
+      if (original.some(i => i.exists())) throw new Error("items_changed");
+      rows.forEach(({id, ...item}) => tx.set(doc(col, id), item));
+      tx.delete(ref);
+    });
+    toast("הקנייה בוטלה והפריטים חזרו לרשימה");
+  } catch { toast("הביטול לא הצליח. הקנייה נשארה בהיסטוריה."); }
 }
-function undoTrip(pid, done){
-  const b = writeBatch(db);
-  b.delete(doc(db, "items", pid));
-  done.forEach(i => { const r = doc(collection(db, "items")); b.set(r, { text: i.text, done: true, due: i.due || "", cat: i.cat || "", listId: listOf(i), createdBy: i.createdBy || auth.currentUser.email, createdAt: serverTimestamp() }); });
-  b.commit().then(() => toast("הקנייה בוטלה")).catch(() => toast("הביטול נכשל"));
+async function copyTrip(p, button){
+  const listId = p.listId || MAIN;
+  if (isArch(listId) || !auth.currentUser) return;
+  button.disabled = true;
+  try {
+    const ok = await ask("להעתיק את הפריטים לרשימה?", null, [["ביטול", null, "ghost"], ["העתקה", true]]);
+    if (!ok || isArch(listId) || !auth.currentUser) return;
+    const b = writeBatch(db);
+    (p.items || []).forEach(it => b.set(doc(col), { text: it.text, done: false, due: "", cat: catOf(it), listId, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }));
+    await b.commit(); toast("הפריטים נוספו לרשימה. הקנייה נשארה בהיסטוריה.");
+  } catch { toast("ההעתקה נכשלה"); }
+  finally { button.disabled = false; }
 }
-function restoreTrip(p){
-  const b = writeBatch(db);
-  b.delete(doc(db, "items", p.id));
-  (p.items || []).forEach(it => { const r = doc(collection(db, "items")); b.set(r, { text: it.text, done: false, due: it.due || "", cat: it.cat || "", listId: p.listId || MAIN, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }); });
-  b.commit().then(() => toast("הפריטים חזרו לרשימה")).catch(() => toast("השחזור נכשל"));
-}
-function fmtTs(t){ const d = t && typeof t.toDate === "function" ? t.toDate() : (t && t.seconds ? new Date(t.seconds * 1000) : new Date()); return d.toLocaleDateString("he-IL", { weekday: "short", day: "numeric", month: "numeric" }); }
+function fmtTs(t){ return t?.toDate?.().toLocaleString("he-IL", { dateStyle: "short", timeStyle: "short" }) || ""; }
 
 // ---- multiple lists ----
 const listName = id => id === MAIN ? ((lists.find(l => l.id === MAIN) || {}).name || "הרשימה הראשית") : ((lists.find(l => l.id === id) || {}).name || "רשימה");
@@ -408,6 +432,7 @@ function render(){
   items = mine.filter(i => !i.deleted);
   trash = mine.filter(i => i.deleted).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
   const arch = isArch(curList);
+  $("finishTrip").hidden = arch;
   $("archBanner").hidden = !arch; $("addForm").hidden = arch;
   const open = items.filter(i => !i.done), done = items.filter(i => i.done);
   $("count").textContent = open.length ? `${open.length} לקנות` + (done.length ? ` · ${done.length} נקנו` : "") : (done.length ? "הכל נקנה 🎉" : "");
@@ -433,7 +458,7 @@ function render(){
       body.append(t);
       if (p.by) { const s = document.createElement("div"); s.className = "psub"; s.textContent = shortName(p.by); body.append(s); }
       const pl = document.createElement("div"); pl.className = "pitems"; pl.textContent = (p.items || []).map(it => it.text).join(", "); body.append(pl);
-      const b = document.createElement("button"); b.type = "button"; b.className = "rs"; b.textContent = "החזר לרשימה"; b.onclick = () => restoreTrip(p);
+      const b = document.createElement("button"); b.type = "button"; b.className = "rs"; b.textContent = "העתק לרשימה"; b.hidden = arch; b.onclick = () => copyTrip(p, b);
       li.append(body, b); ul.append(li);
     });
     c.append(ul);
@@ -454,7 +479,7 @@ function render(){
 window.addEventListener("online", () => $("offline").style.display = "none");
 window.addEventListener("offline", () => $("offline").style.display = "block");
 if (!navigator.onLine) $("offline").style.display = "block";
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 </script>
 </body>
 </html>
