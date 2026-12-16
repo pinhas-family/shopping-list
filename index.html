@@ -111,7 +111,7 @@ dialog h3{margin:0 0 10px}
     </div>
     <div class="arch" id="archBanner" hidden><span>הרשימה הזו בארכיון</span><span class="sp"></span><button class="rs" id="unarchive" type="button">החזר לפעילה</button></div>
     <form class="add card" id="addForm">
-      <input id="newText" type="text" placeholder="למשל: חלב, זירו, שמפו" aria-label="פריטים לקנייה, מופרדים בפסיקים" autocomplete="off" enterkeyhint="done">
+      <input id="newText" type="text" placeholder="למשל: חלב, זירו, שמפו" aria-label="פריטים לקנייה, מופרדים בפסיקים או בנקודות" autocomplete="off" enterkeyhint="done">
       <button class="mic" id="micBtn" type="button" aria-label="הוספה בדיבור" hidden></button>
       <button class="btn" type="submit">הוספה</button>
       <div class="addrow"><select id="newCat" aria-label="קטגוריה"></select></div>
@@ -223,7 +223,17 @@ $("resetBtn").onclick = async () => {
 };
 $("logout").onclick = () => signOut(auth);
 
-const itemNames = text => text.split(/[,，\n]+/u).map(part => part.trim()).filter(Boolean);
+// Keep decimal quantities together while splitting common list punctuation.
+const itemNames = text => (text.match(/(?:\d[.,،，](?=\d)|[^.,،，;؛•·。…\r\n\u2028\u2029])+/gu) || []).map(part => part.trim()).filter(Boolean);
+// A single-line field strips newlines on paste. Make those separators explicit first.
+$("newText").addEventListener("paste", e => {
+  const text = e.clipboardData?.getData("text/plain");
+  if (!text || !/[\r\n\u2028\u2029]/u.test(text)) return;
+  const field = e.currentTarget;
+  e.preventDefault();
+  field.setRangeText(text.replace(/[\r\n\u2028\u2029]+/gu, ", "), field.selectionStart, field.selectionEnd, "end");
+  field.dispatchEvent(new Event("input", {bubbles: true}));
+});
 function addItems(names, due, manualCat, listId = curList){
   if (!auth.currentUser || isArch(listId)) return Promise.reject(new Error("List unavailable"));
   const batch = writeBatch(db), email = auth.currentUser.email;
