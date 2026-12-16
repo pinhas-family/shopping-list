@@ -65,7 +65,15 @@ li.item:last-child{border-bottom:0}
 .toast{position:fixed;bottom:20px;inset-inline:0;margin:auto;width:max-content;max-width:90%;background:#222;color:#fff;border-radius:10px;padding:10px 16px;display:none}
 [hidden]{display:none!important}
 .lists-bar{display:flex;gap:8px;align-items:center;margin:0 0 10px}
-.lists-bar select{flex:1;min-width:0;font-weight:600}
+.listpick{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--ln);border-radius:12px;padding:11px 14px;font-weight:700;font-size:16px;color:var(--tx)}
+.listpick .lp-chev{color:var(--mu);font-size:13px}
+.lrow{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--ln)}
+.lrow:last-child{border-bottom:0}
+.lbody{flex:1;min-width:0;cursor:pointer}
+.lname{font-size:16px;font-weight:600;word-break:break-word}
+.lrow.current .lname{color:var(--g)}
+.lmeta{font-size:12.5px;color:var(--mu);margin-top:2px}
+.ibtn{flex:none;background:transparent;border:1px solid var(--ln);border-radius:8px;padding:6px 9px;font-size:13px;color:var(--tx)}
 .toast button{background:none;border:0;color:#8fe3c0;font-weight:700;text-decoration:underline;padding:0 0 0 10px;margin-inline-start:12px}
 .trash{margin-top:16px}
 .trash summary{color:var(--mu);font-size:14px;padding:6px 4px;cursor:pointer}
@@ -106,8 +114,9 @@ dialog h3{margin:0 0 10px}
     </header>
     <div id="offline">אין חיבור. השינויים יסתנכרנו כשהחיבור יחזור.</div>
     <div class="lists-bar">
-      <select id="listSel" aria-label="רשימה"></select>
-      <button class="btn ghost" id="listMenu" type="button" aria-label="אפשרויות רשימה">⋯</button>
+      <button class="listpick" id="listPick" type="button" aria-label="כל הרשימות">
+        <span id="curName">…</span><span class="lp-chev">▾</span>
+      </button>
     </div>
     <div class="arch" id="archBanner" hidden><span>הרשימה הזו בארכיון</span><span class="sp"></span><button class="rs" id="unarchive" type="button">החזר לפעילה</button></div>
     <form class="add card" id="addForm">
@@ -125,6 +134,17 @@ dialog h3{margin:0 0 10px}
       <button class="chip" id="clearDone" type="button">נקה שנקנו</button>
     </div>
     <div id="lists"></div>
+  </section>
+
+  <section id="listsView" hidden>
+    <header>
+      <button class="btn ghost" id="listsBack" type="button">‹ חזרה</button>
+      <span class="sp"></span>
+      <h1 style="font-size:20px">הרשימות</h1>
+    </header>
+    <button class="btn" id="newListBtn" type="button" style="width:100%;margin-bottom:10px">＋ רשימה חדשה</button>
+    <div id="lvActive"></div>
+    <div id="lvArchWrap" hidden><div class="sec">בארכיון</div><div id="lvArch"></div></div>
   </section>
 </div>
 <div class="toast" id="toast"></div>
@@ -194,12 +214,25 @@ const ERR = {
 
 onAuthStateChanged(auth, user => {
   if (unsub) { unsub(); unsub = null; }
-  if (!user) { allDocs = []; items = []; lists = []; show("login"); return; }
+  if (!user) { allDocs = []; items = []; lists = []; openLists(false); show("login"); return; }
   show("app");
   unsub = onSnapshot(query(col, orderBy("createdAt", "asc")), snap => {
     allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     lists = allDocs.filter(d => d.kind === "list");
     purchases = allDocs.filter(d => d.kind === "purchase");
+    // One-time attribution backfill (Ehud's instruction, Dec 16 2026): old list docs without
+    // creator/date get attributed to him with the backfill date, marked so the UI shows it
+    // as an assignment, not an original creation date. Existing values are never overwritten.
+    const EHUD = "ehud@pinhas.shoppinglist", BF_DATE = new Date("2026-12-16T00:00:00+02:00");
+    if (!lists.some(l => l.id === MAIN)) {
+      setDoc(doc(db, "items", MAIN), { kind: "list", name: "הרשימה הראשית", text: "הרשימה הראשית", archived: false, createdBy: EHUD, createdAt: BF_DATE, metaBackfilled: true }).catch(() => {});
+    }
+    lists.filter(l => !l.createdBy || !l.createdAt).forEach(l => {
+      const up = { metaBackfilled: true };
+      if (!l.createdBy) up.createdBy = EHUD;
+      if (!l.createdAt) up.createdAt = BF_DATE;
+      setDoc(doc(db, "items", l.id), up, { merge: true }).catch(() => {});
+    });
     const cut = Date.now() - 30*86400000;
     const old = allDocs.filter(d => d.kind !== "list" && d.deleted && d.deletedAt && d.deletedAt < cut);
     if (old.length) { const b = writeBatch(db); old.slice(0, 400).forEach(d => b.delete(doc(db, "items", d.id))); b.commit().catch(() => {}); }
@@ -362,43 +395,72 @@ function fmtTs(t){ return t?.toDate?.().toLocaleString("he-IL", { dateStyle: "sh
 const listName = id => id === MAIN ? ((lists.find(l => l.id === MAIN) || {}).name || "הרשימה הראשית") : ((lists.find(l => l.id === id) || {}).name || "רשימה");
 const isArch = id => !!(lists.find(l => l.id === id) || {}).archived;
 function setList(id){ curList = id; localStorage.setItem("curList", id); render(); }
-$("listSel").onchange = async function(){
-  if (this.value === "__new") { this.value = curList; return newList(); }
-  setList(this.value);
-};
+// ---- lists overview ----
+let listsViewOpen = false;
+function openLists(o){ listsViewOpen = o; $("listsView").hidden = !o; $("app").hidden = o; if (o) renderListsView(); window.scrollTo(0, 0); }
+$("listPick").onclick = () => openLists(true);
+$("listsBack").onclick = () => openLists(false);
+$("newListBtn").onclick = () => newList();
 async function newList(){
   const inp = document.createElement("input"); inp.type = "text"; inp.placeholder = "שם הרשימה (למשל: קניות לשבת)"; inp.maxLength = 40;
   const r = await ask("רשימה חדשה", inp, [["ביטול", null, "ghost"], ["יצירה", () => inp.value.trim() || null]]);
   if (!r) return;
   const ref = doc(collection(db, "items"));
   setDoc(ref, { kind: "list", name: r, text: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
-  window.__pend = ref.id; setList(ref.id);
+  window.__pend = ref.id; setList(ref.id); openLists(false);
 }
-$("listMenu").onclick = async () => {
-  const act = await ask(listName(curList), null, [["שינוי שם", "rename"], [isArch(curList) ? "החזר לפעילה" : "העבר לארכיון", "arch"], ["ביטול", null, "ghost"]]);
-  if (act === "rename") {
-    const inp = document.createElement("input"); inp.type = "text"; inp.value = listName(curList); inp.maxLength = 40;
-    const r = await ask("שם הרשימה", inp, [["ביטול", null, "ghost"], ["שמירה", () => inp.value.trim() || null]]);
-    if (r) setDoc(doc(db, "items", curList), { kind: "list", name: r, text: r, archived: isArch(curList), createdAt: (lists.find(l => l.id === curList) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
-  } else if (act === "arch") setArchived(curList, !isArch(curList));
-};
+async function renameList(id){
+  const inp = document.createElement("input"); inp.type = "text"; inp.value = listName(id); inp.maxLength = 40;
+  const r = await ask("שם הרשימה", inp, [["ביטול", null, "ghost"], ["שמירה", () => inp.value.trim() || null]]);
+  if (r) setDoc(doc(db, "items", id), { kind: "list", name: r, text: r, archived: isArch(id), createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
+}
+function fmtDate(t){ return t?.toDate?.().toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "numeric" }) || ""; }
+function listMeta(l){
+  const parts = [];
+  const open = allDocs.filter(i => i.kind !== "list" && i.kind !== "purchase" && listOf(i) === l.id && !i.deleted && !i.done).length;
+  parts.push(open ? (open === 1 ? "פריט אחד" : `${open} פריטים`) : "ריקה");
+  const d = fmtDate(l.createdAt);
+  if (l.metaBackfilled) {
+    if (l.createdBy) parts.push("שויך אל " + shortName(l.createdBy) + (d ? " ב־" + d : ""));
+    else if (d) parts.push("תאריך שיוך: " + d);
+  } else {
+    if (d) parts.push("נוצרה ב־" + d);
+    if (l.createdBy) parts.push("על ידי " + shortName(l.createdBy));
+  }
+  return parts.join(" · ");
+}
+function listRow(l, archived){
+  const r = document.createElement("div"); r.className = "lrow" + (l.id === curList && !archived ? " current" : "");
+  const body = document.createElement("div"); body.className = "lbody"; body.setAttribute("role", "button");
+  const n = document.createElement("div"); n.className = "lname"; n.textContent = listName(l.id);
+  const m = document.createElement("div"); m.className = "lmeta"; m.textContent = listMeta(l);
+  body.append(n, m);
+  body.onclick = () => { setList(l.id); openLists(false); };
+  const rn = document.createElement("button"); rn.type = "button"; rn.className = "ibtn"; rn.textContent = "✏️ שם"; rn.setAttribute("aria-label", "שינוי שם"); rn.onclick = () => renameList(l.id);
+  const ar = document.createElement("button"); ar.type = "button"; ar.className = "ibtn"; ar.textContent = archived ? "החזר" : "ארכיון"; ar.setAttribute("aria-label", archived ? "החזר לפעילה" : "העבר לארכיון"); ar.onclick = () => setArchived(l.id, !archived);
+  r.append(body, rn, ar);
+  return r;
+}
+function renderListsView(){
+  const mainDoc = lists.find(l => l.id === MAIN) || { id: MAIN };
+  const byDate = (a, b) => (a.createdAt && a.createdAt.seconds || 9e9) - (b.createdAt && b.createdAt.seconds || 9e9);
+  const act = [mainDoc, ...lists.filter(l => l.id !== MAIN && !l.archived).sort(byDate)].filter(l => !l.archived);
+  const arch = lists.filter(l => l.archived && l.id !== MAIN).sort(byDate);
+  if (mainDoc.archived) arch.unshift(mainDoc);
+  const av = $("lvActive"); av.textContent = "";
+  const card = document.createElement("div"); card.className = "card";
+  act.forEach(l => card.append(listRow(l, false)));
+  av.append(card);
+  $("lvArchWrap").hidden = !arch.length;
+  const ar = $("lvArch"); ar.textContent = "";
+  if (arch.length) { const c2 = document.createElement("div"); c2.className = "card"; arch.forEach(l => c2.append(listRow(l, true))); ar.append(c2); }
+}
 function setArchived(id, v){
   setDoc(doc(db, "items", id), { kind: "list", name: listName(id), text: listName(id), archived: v, createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל"));
   toast(v ? "הרשימה הועברה לארכיון" : "הרשימה הוחזרה לפעילה", () => setArchived(id, !v));
 }
 $("unarchive").onclick = () => setArchived(curList, false);
-function renderListSel(){
-  const sel = $("listSel"); sel.textContent = "";
-  const add = (v, t, par) => { const o = document.createElement("option"); o.value = v; o.textContent = t; if (v === curList) o.selected = true; (par || sel).append(o); };
-  const byDate = (a, b) => (a.createdAt && a.createdAt.seconds || 9e9) - (b.createdAt && b.createdAt.seconds || 9e9);
-  const act = lists.filter(l => l.id !== MAIN && !l.archived).sort(byDate);
-  if (!isArch(MAIN)) add(MAIN, listName(MAIN));
-  act.forEach(l => add(l.id, l.name));
-  const arch = lists.filter(l => l.archived).sort(byDate);
-  if (arch.length) { const g = document.createElement("optgroup"); g.label = "ארכיון"; arch.forEach(l => add(l.id, l.name, g)); sel.append(g); }
-  add("__new", "＋ רשימה חדשה…");
-  sel.value = curList;
-}
+
 
 function sorted(list){
   const l = [...list];
@@ -448,7 +510,8 @@ function trashRow(i){
 }
 function render(){
   if (lists.some(l => l.id === curList)) window.__pend = ""; else if (curList !== MAIN && curList !== window.__pend) curList = MAIN;
-  renderListSel();
+  $("curName").textContent = listName(curList);
+  if (listsViewOpen) renderListsView();
   const mine = allDocs.filter(i => i.kind !== "list" && i.kind !== "purchase" && listOf(i) === curList);
   items = mine.filter(i => !i.deleted);
   trash = mine.filter(i => i.deleted).sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0));
