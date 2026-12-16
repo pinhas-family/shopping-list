@@ -54,6 +54,7 @@ li.item:last-child{border-bottom:0}
 .due{font-size:13px;color:var(--mu);background:var(--bg);border-radius:6px;padding:1px 8px;border:0}
 .due.late{color:var(--rd);background:#fbe9e5;font-weight:600}
 .due.today{color:var(--am);background:#fbf1de;font-weight:600}
+.added{color:var(--mu);padding:1px 2px;font-size:12px}
 .who{font-size:12px;color:var(--mu)}
 .del{background:transparent;border:0;color:var(--mu);font-size:20px;padding:4px 8px}
 .empty{padding:28px;text-align:center;color:var(--mu)}
@@ -486,13 +487,22 @@ function row(i){
   const meta = document.createElement("div"); meta.className = "meta";
   const due = document.createElement("label"); due.className = "due";
   const t0 = today();
-  if (i.due && !i.done) { if (i.due < t0) due.classList.add("late"); else if (i.due === t0) due.classList.add("today"); }
-  due.textContent = i.due ? (i.due === t0 ? "היום" : fmt(i.due)) : "＋ תאריך";
-  const inp = document.createElement("input"); inp.type = "date"; inp.value = i.due || ""; inp.style.cssText = "position:absolute;opacity:0;width:0;height:0";
-  due.style.position = "relative"; due.append(inp);
-  inp.onchange = () => updateDoc(doc(db, "items", i.id), { due: inp.value || "" }).catch(() => toast("העדכון נכשל"));
-  due.onclick = e => { if (inp.showPicker) { e.preventDefault(); try { inp.showPicker(); } catch {} } };
-  meta.append(due);
+  if (i.due) {
+    if (!i.done) { if (i.due < t0) due.classList.add("late"); else if (i.due === t0) due.classList.add("today"); }
+    due.textContent = "לקנות עד " + (i.due === t0 ? "היום" : fmt(i.due));
+    const inp = document.createElement("input"); inp.type = "date"; inp.value = i.due; inp.style.cssText = "position:absolute;opacity:0;width:0;height:0";
+    due.style.position = "relative"; due.append(inp);
+    inp.onchange = () => updateDoc(doc(db, "items", i.id), { due: inp.value || "" }).catch(() => toast("העדכון נכשל"));
+    due.onclick = e => { if (inp.showPicker) { e.preventDefault(); try { inp.showPicker(); } catch {} } };
+    meta.append(due);
+  }
+  if (typeof i.createdAt?.toDate === "function") {
+    const cd = i.createdAt.toDate();
+    const cds = cd.getFullYear() + "-" + String(cd.getMonth() + 1).padStart(2, "0") + "-" + String(cd.getDate()).padStart(2, "0");
+    const added = document.createElement("span"); added.className = "added";
+    added.textContent = cds === t0 ? "נוסף היום" : "נוסף ב־" + cd.toLocaleDateString("he-IL", { day: "numeric", month: "numeric", ...(cd.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+    meta.append(added);
+  }
   const cs = document.createElement("select"); cs.className = "catsel"; cs.setAttribute("aria-label", "קטגוריה"); fillCats(cs, catOf(i));
   cs.onchange = () => updateDoc(doc(db, "items", i.id), { cat: cs.value }).catch(() => toast("העדכון נכשל"));
   meta.append(cs);
