@@ -6,8 +6,8 @@
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#f6f5f1",
- "theme_color": "#1f7a5c",
+ "background_color": "#ecf3fc",
+ "theme_color": "#1757a5",
  "icons": [
   {
    "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADAAQMAAABoEv5EAAAABlBMVEX///8felz1tbuQAAABWUlEQVR42u1XQW7EIAw0SdTlUKn5QfcpPKVP4Wl5SvqDHFOJ4h7oph421jraqocuuYA8mgHsMRGOaf/rqAENaEADHhT4cE5lhMNrLBowa8D6ewdMxxgnXo6vkY8yvCrFVqlhG0Wp+qQwsibF8QfobCef7qmHszGCZY34ypcvoZSsYbRICVMno+GER53CWIFxVqUSBvekFmCMqlRGh+xJzcDwlnp4AFhawZKrQQRHZMSbi0cAOn27E8lM70gxMpzl5AGBGdKsnpw2Y24eTcTM3NGVR5P1hgvgN8lYYTRInTFmaecE2xYV/bzksUfGiFfVPf8ojzMDY8BtGBj9NnvDCnKEorr/92jgUqr3WHmX1156WACLK5EXrk3NpdGunDhTJKJsdztNNBFRutVqfwwECkQ0fIcMFwDPxMyc6VTnanSll30t5cs8jnWrPT0XgxYLuvZ8bUADHhf4AjUjp9+mwJazAAAAAElFTkSuQmCC",
