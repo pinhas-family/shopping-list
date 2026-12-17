@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- PROTOTYPE ONLY: admin UI stub. Not linked from the live app, not deployed.
+     Shows the intended in-app flow: create household (unique name) and
+     generate a password-reset link via the worker, to send by WhatsApp. -->
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>אבטיפוס ניהול משקי בית</title></head>
+<body>
+<h1>ניהול משקי בית (אבטיפוס)</h1>
+
+<section>
+  <h2>פתיחת משק בית חדש</h2>
+  <label>שם משק הבית <input id="hhName" maxlength="60"></label>
+  <button id="createHh" type="button">צור משק בית</button>
+  <p id="hhMsg" role="status"></p>
+</section>
+
+<section>
+  <h2>קישור איפוס סיסמה לחבר</h2>
+  <label>שם כניסה של החבר <input id="memberEmail" placeholder="name@pinhas.shoppinglist"></label>
+  <button id="genLink" type="button">צור קישור איפוס</button>
+  <p>הקישור חד־פעמי ומוגבל בזמן. שלח אותו לחבר בוואטסאפ. אל תפרסם אותו.</p>
+  <output id="linkOut"></output>
+  <p id="linkMsg" role="status"></p>
+</section>
+
+<script type="module">
+// Wiring sketch (disabled in prototype: no live calls are made).
+// import { getAuth } from '...firebase-auth.js';
+// import { getFirestore, doc, writeBatch, serverTimestamp } from '...firebase-firestore.js';
+//
+// const WORKER_URL = 'https://<worker-subdomain>.workers.dev/reset-link';
+//
+// async function createHousehold(name) {
+//   const nameKey = name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+//   const hid = crypto.randomUUID();
+//   const batch = writeBatch(db);
+//   batch.set(doc(db,'householdNames',nameKey),
+//             { householdId: hid, createdAt: serverTimestamp() });
+//   batch.set(doc(db,'households',hid),
+//             { name, nameKey, active:true,
+//               createdByUid: auth.currentUser.uid,
+//               createdAt: serverTimestamp() });
+//   await batch.commit(); // duplicate name -> batch fails, nothing created
+// }
+//
+// async function generateResetLink(email) {
+//   const idToken = await auth.currentUser.getIdToken();
+//   const res = await fetch(WORKER_URL, {
+//     method:'POST',
+//     headers:{ 'content-type':'application/json',
+//               authorization:`Bearer ${idToken}` },
+//     body: JSON.stringify({ email }),
+//   });
+//   if (!res.ok) throw new Error('reset link failed: ' + res.status);
+//   return (await res.json()).link; // show once, copy to WhatsApp
+// }
+document.getElementById('hhMsg').textContent =
+  'אבטיפוס בלבד — לא מחובר לייצור.';
+document.getElementById('linkMsg').textContent =
+  'אבטיפוס בלבד — יצירת קישור דורשת פריסת Worker ואישור נפרד.';
+</script>
+</body>
+</html>
