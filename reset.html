@@ -1,0 +1,62 @@
+<!doctype html>
+<!-- Password-reset landing page (prototype branch, not deployed).
+     The admin-generated link (Firebase oobCode) lands here via CONTINUE_URL
+     or directly as mode=resetPassword&oobCode=... The recipient sets a new
+     password with confirmPasswordReset. No email inbox is involved. -->
+<html lang="he" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>איפוס סיסמה</title></head>
+<body>
+<h1>הגדרת סיסמה חדשה</h1>
+<p id="account"></p>
+<label>סיסמה חדשה (לפחות 12 תווים)
+  <input id="pw1" type="password" autocomplete="new-password"></label>
+<label>אימות סיסמה
+  <input id="pw2" type="password" autocomplete="new-password"></label>
+<button id="submit" type="button" disabled>שמור סיסמה</button>
+<p id="msg" role="status">בודק את הקישור…</p>
+<p><a href="./index.html">חזרה לאפליקציה</a></p>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import { getAuth, verifyPasswordResetCode, confirmPasswordReset }
+  from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { FIREBASE_CONFIG } from './firebase-config.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode');
+const oobCode = params.get('oobCode');
+const auth = getAuth(initializeApp(FIREBASE_CONFIG));
+
+if (mode !== 'resetPassword' || !oobCode) {
+  $('msg').textContent = 'הקישור אינו תקין. בקש קישור איפוס חדש מהמנהל.';
+} else {
+  verifyPasswordResetCode(auth, oobCode)
+    .then((email) => {
+      $('account').textContent = 'חשבון: ' + email;
+      $('msg').textContent = '';
+      $('submit').disabled = false;
+    })
+    .catch(() => {
+      $('msg').textContent =
+        'הקישור פג או כבר נוצל. בקש קישור איפוס חדש מהמנהל.';
+    });
+}
+
+$('submit').onclick = async () => {
+  const pw = $('pw1').value;
+  if (pw.length < 12) { $('msg').textContent = 'הסיסמה קצרה מדי (לפחות 12 תווים).'; return; }
+  if (pw !== $('pw2').value) { $('msg').textContent = 'הסיסמאות אינן זהות.'; return; }
+  $('submit').disabled = true;
+  try {
+    await confirmPasswordReset(auth, oobCode, pw);
+    $('msg').textContent = 'הסיסמה הוחלפה. אפשר לחזור לאפליקציה ולהיכנס.';
+  } catch {
+    $('msg').textContent = 'האיפוס נכשל. בקש קישור חדש מהמנהל ונסה שוב.';
+    $('submit').disabled = false;
+  }
+};
+</script>
+</body>
+</html>

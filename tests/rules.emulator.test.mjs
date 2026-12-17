@@ -8,7 +8,7 @@ import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, query, where, getDocs,
   writeBatch, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
@@ -53,12 +53,13 @@ async function seed() {
         byUid: 'seed', items: ['חלב'], count: 1, createdAt: Timestamp.now(),
       });
     }
-    const member = (hid, uid, role = 'member') =>
-      setDoc(doc(d, 'households', hid, 'members', uid), { role, active: true });
-    await member('pinhas', ADMIN.uid, 'owner');
-    await member('pinhas', ORIG.uid);
-    await member('new-home', DAUGHTER.uid, 'owner');
-    await member('new-home', HUSBAND.uid);
+    const member = (hid, u, role = 'member') =>
+      setDoc(doc(d, 'households', hid, 'members', u.uid),
+        { uid: u.uid, emailLower: u.email, role, active: true });
+    await member('pinhas', ADMIN, 'owner');
+    await member('pinhas', ORIG);
+    await member('new-home', DAUGHTER, 'owner');
+    await member('new-home', HUSBAND);
     await setDoc(doc(d, 'items', 'legacy1'), { text: 'לחם' });
     // Invites in new-home
     const inv = (id, email, status, expOffsetMs) =>
@@ -254,4 +255,25 @@ test('deactivated member loses access; inactive household blocked', async () => 
   });
   await assertFails(getDoc(
     doc(db(DAUGHTER), 'households', 'new-home', 'items', 'item1')));
+});
+
+test('membership and invite discovery only for self', async () => {
+  // Daughter discovers exactly her own membership.
+  const mine = await assertSucceeds(getDocs(query(
+    collectionGroup(db(DAUGHTER), 'members'), where('uid', '==', DAUGHTER.uid))));
+  assert.equal(mine.size, 1);
+  assert.equal(mine.docs[0].ref.parent.parent.id, 'new-home');
+  // Cannot discover someone else's memberships, nor list unconstrained.
+  await assertFails(getDocs(query(
+    collectionGroup(db(DAUGHTER), 'members'), where('uid', '==', ORIG.uid))));
+  await assertFails(getDocs(collectionGroup(db(DAUGHTER), 'members')));
+  // Invitee discovers only invites addressed to their own username.
+  const invitee = { uid: 'disc-uid', email: 'husband2@pinhas.shoppinglist' };
+  const invs = await assertSucceeds(getDocs(query(
+    collectionGroup(db(invitee), 'invites'),
+    where('emailLower', '==', invitee.email))));
+  assert.ok(invs.docs.every((d) => d.data().emailLower === invitee.email));
+  await assertFails(getDocs(query(
+    collectionGroup(db(OUTSIDER), 'invites'),
+    where('emailLower', '==', invitee.email))));
 });

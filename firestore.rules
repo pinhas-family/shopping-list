@@ -187,6 +187,18 @@ service cloud.firestore {
         && request.resource.data.text.size() <= 200;
     }
 
+    // Membership / invite discovery for the signed-in user only, via
+    // collectionGroup queries constrained to their own uid / email.
+    // Member docs carry a `uid` field and invite docs an `emailLower`
+    // field for exactly this. This grants no access to other households:
+    // a query without the matching constraint is denied by these rules.
+    match /{path=**}/members/{uid} {
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/invites/{inviteId} {
+      allow list: if signedIn() && resource.data.emailLower == emailLower();
+    }
+
     // Default deny for everything else.
     match /{document=**} {
       allow read, write: if false;
