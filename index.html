@@ -158,6 +158,10 @@ body:has(#app:not([hidden])){background:#f3f7fc}
   #app form.add:has(.mic:not([hidden])){grid-template-columns:44px 1fr}
 }
 #app .shop-icon{background:#fff0df;color:#934015}
+#selfPwDialog{--g:#1757a5;--mu:#45576f;--ln:#d4e1f0}
+#selfPwForm label{display:block;margin:10px 0 4px;font-size:14px}
+#selfPwForm .dlgrow{margin-top:12px}#selfPwStatus{min-height:1.35em;margin:8px 0;font-size:14px;color:var(--mu)}
+#selfPwStatus[data-error]{color:var(--rd)}
 </style>
 </head>
 <body>
@@ -207,6 +211,7 @@ body:has(#app:not([hidden])){background:#f3f7fc}
           <button id="sortDate" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4"/></svg>מיון לפי תאריך יעד</button>
           <button id="finishTrip" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18l-2 9H5zM7 10l3-6m7 6-3-6m-3 9v3m4-3v3"/></svg>סיום קנייה</button>
           <button id="clearDone" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg><span id="clearDoneLabel">ניקוי פריטים שנקנו</span></button>
+          <button id="selfPwOpen" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>שינוי הסיסמה שלי</button>
         </div>
       </details>
     </div>
@@ -227,10 +232,15 @@ body:has(#app:not([hidden])){background:#f3f7fc}
 <div class="toast" id="toast"></div>
 <dialog id="dlg"><h3 id="dlgT"></h3><div id="dlgB"></div><div class="dlgrow" id="dlgBtns"></div></dialog>
 
+<dialog id="selfPwDialog" aria-labelledby="selfPwTitle"><h3 id="selfPwTitle">שינוי הסיסמה שלי</h3><p class="sub" id="selfPwAccount" dir="auto"></p><p class="sub">השינוי הוא לאפליקציית הקניות בלבד. לא צריך קישור במייל.</p>
+<form id="selfPwForm"><label for="pwCurrent">סיסמה נוכחית</label><input id="pwCurrent" type="password" autocomplete="current-password" dir="ltr" required>
+<label for="pwNew">סיסמה חדשה (לפחות 12 תווים)</label><input id="pwNew" type="password" autocomplete="new-password" dir="ltr" minlength="12" maxlength="128" required>
+<label for="pwAgain">אימות סיסמה חדשה</label><input id="pwAgain" type="password" autocomplete="new-password" dir="ltr" minlength="12" maxlength="128" required>
+<p id="selfPwStatus" role="status" aria-live="polite"></p><div class="dlgrow"><button id="selfPwCancel" class="btn ghost" type="button">ביטול</button><button id="selfPwSave" class="btn" type="submit">שמירת סיסמה חדשה</button></div></form></dialog>
 <script type="module">
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
@@ -292,6 +302,7 @@ const ERR = {
 };
 
 onAuthStateChanged(auth, user => {
+  if (!user || user.uid !== selfPwUser) { if ($("selfPwDialog").open) $("selfPwDialog").close(); }
   if (unsub) { unsub(); unsub = null; }
   if (!user) { allDocs = []; items = []; lists = []; openLists(false); show("login"); return; }
   show("app");
@@ -334,6 +345,39 @@ $("resetBtn").onclick = async () => {
   if (!em) { $("loginErr").textContent = "הקלידו אימייל ואז לחצו שוב"; return; }
   try { await sendPasswordResetEmail(auth, em); $("loginErr").textContent = "אם האימייל רשום, נשלח אליו קישור לאיפוס"; }
   catch (e) { $("loginErr").textContent = ERR[e.code] || "השליחה נכשלה"; }
+};
+let selfPwUser = null, selfPwRun = 0;
+const selfPwDialog = $("selfPwDialog"), selfPwForm = $("selfPwForm");
+function setSelfPwStatus(text, error=false){
+  $("selfPwStatus").textContent=text; $("selfPwStatus").toggleAttribute("data-error",error);
+}
+$("selfPwOpen").onclick=()=>{
+  const user=auth.currentUser; if(!user?.email || selfPwDialog.open)return;
+  closeShopActions();selfPwUser=user.uid;selfPwRun++;selfPwForm.reset();setSelfPwStatus("");
+  $("selfPwAccount").textContent=user.email;selfPwDialog.showModal();
+};
+$("selfPwCancel").onclick=()=>selfPwDialog.close();
+selfPwDialog.addEventListener("close",()=>{selfPwRun++;selfPwUser=null;selfPwForm.reset();$("selfPwAccount").textContent="";});
+selfPwDialog.addEventListener("cancel",e=>{if($("selfPwSave").disabled)e.preventDefault();});
+selfPwForm.onsubmit=async e=>{
+  e.preventDefault();const user=auth.currentUser,at=selfPwRun;
+  if(!user?.email||user.uid!==selfPwUser||$("selfPwSave").disabled)return;
+  const current=$("pwCurrent").value, next=$("pwNew").value;
+  if(next!==$("pwAgain").value){setSelfPwStatus("שתי הסיסמאות החדשות לא תואמות.",true);return;}
+  if(current===next){setSelfPwStatus("בחרו סיסמה שונה מהסיסמה הנוכחית.",true);return;}
+  $("selfPwSave").disabled=true;$("selfPwCancel").disabled=true;setSelfPwStatus("שומר…");
+  try{
+    await reauthenticateWithCredential(user,EmailAuthProvider.credential(user.email,current));
+    if(at!==selfPwRun||auth.currentUser!==user)return;
+    await updatePassword(user,next);
+    if(at!==selfPwRun)return;
+    selfPwDialog.close();toast("הסיסמה לאפליקציית הקניות שונתה.");
+  }catch(err){
+    if(at!==selfPwRun)return;
+    const wrong=["auth/invalid-credential","auth/wrong-password","auth/invalid-login-credentials"].includes(err.code);
+    setSelfPwStatus(wrong?"הסיסמה הנוכחית שגויה. לא שינינו אותה.":err.code==="auth/network-request-failed"?"לא קיבלנו אישור שהשינוי נשמר. בדקו את החיבור לפני שתנסו שוב.":"לא ניתן היה לשנות את הסיסמה. בדקו את הפרטים ונסו שוב.",true);
+    $("pwCurrent").value="";$("pwNew").value="";$("pwAgain").value="";
+  }finally{$("selfPwSave").disabled=false;$("selfPwCancel").disabled=false;}
 };
 $("logout").onclick = () => signOut(auth);
 
