@@ -1,0 +1,48 @@
+name: Prototype tests
+
+# Runs only on the prototype branch (and manually). This workflow has
+# read-only repository permissions, uses no secrets, and never deploys
+# anything: it only runs the mock tests and the Firestore rules tests
+# against a local emulator with a demo project id.
+on:
+  push:
+    branches:
+      - prototype/separate-household-reset-link
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prototype-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the prototype branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # firebase-tools 16 requires Java 25 or newer for the Firestore emulator.
+      - name: Set up Java for the Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run mock tests
+        run: npm test
+
+      - name: Run Firestore rules tests in the emulator
+        run: npm run test:rules
