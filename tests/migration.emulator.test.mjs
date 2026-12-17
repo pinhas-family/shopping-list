@@ -10,7 +10,7 @@ const mapping = { 'ehud.pinhas2@gmail.com': 'admin-uid', 'ayala@pinhas.shoppingl
 
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: 'demo-shopping-list',
+    projectId: 'demo-migration-rehearsal',
     firestore: { host: '127.0.0.1', port: 8080 },
   });
 });
