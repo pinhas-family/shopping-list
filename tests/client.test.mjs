@@ -110,3 +110,6 @@ test('suggestUsername uses the member own family', () => {
   assert.equal(suggestUsername('kobi', 'klinger'), 'kobi.klinger@shoppinglist');
   assert.equal(suggestUsername('', 'klinger'), null);
 });
+test('normalizeUsername accepts first.family@shoppinglist', () => {
+  assert.equal(normalizeUsername(' Anava.Klinger@ShoppingList '), 'anava.klinger@shoppinglist');
+});

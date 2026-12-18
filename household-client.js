@@ -43,7 +43,7 @@ export function householdNameKey(name) {
 // Username for a new-household member: non-real email-style login.
 export function normalizeUsername(input) {
   const email = String(input || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) return null;
   return email;
 }
 

@@ -222,7 +222,7 @@ export async function handleRequest(request, env, deps = {}) {
     return json({ error: 'bad_json' }, 400, allowedOrigin);
   }
   const email = String(body.email || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) {
     return json({ error: 'bad_email' }, 400, allowedOrigin);
   }
   const path = new URL(request.url).pathname;
