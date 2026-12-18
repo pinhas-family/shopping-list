@@ -186,9 +186,10 @@ export function rateLimited(uid, nowMs, limit = 10, windowMs = 3600_000) {
 
 export async function handleRequest(request, env, deps = {}) {
   const origin = request.headers.get('origin') || '';
-  const allowedOrigin = env.ALLOWED_ORIGIN || '';
+  const allowedOrigins = (env.ALLOWED_ORIGIN || '').split(',').map(x => x.trim()).filter(Boolean);
+  const allowedOrigin = allowedOrigins.includes(origin) ? origin : (allowedOrigins[0] || '');
   if (request.method === 'OPTIONS') {
-    if (origin !== allowedOrigin) return json({ error: 'origin' }, 403, 'null');
+    if (!allowedOrigins.includes(origin)) return json({ error: 'origin' }, 403, 'null');
     return new Response(null, {
       status: 204,
       headers: {
@@ -200,7 +201,7 @@ export async function handleRequest(request, env, deps = {}) {
     });
   }
   if (request.method !== 'POST') return json({ error: 'method' }, 405, allowedOrigin);
-  if (origin !== allowedOrigin) return json({ error: 'origin' }, 403, 'null');
+  if (!allowedOrigins.includes(origin)) return json({ error: 'origin' }, 403, 'null');
 
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
