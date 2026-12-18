@@ -202,6 +202,10 @@ dialog{border-radius:17px}
 @media (max-width:480px){.dlgrow{grid-auto-flow:row}}
 dialog{width:min(92vw,440px);border:1px solid var(--ln);padding:20px}
 dialog h3{margin:0 0 14px;font-size:20px}
+
+.pw-wrap{position:relative}
+.pw-wrap input{width:100%;padding-inline-end:52px}
+.pw-eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:20px;cursor:pointer;padding:8px;color:var(--mu)}
 </style>
 </head>
 <body>
@@ -1098,6 +1102,22 @@ window.addEventListener("online", () => $("offline").style.display = "none");
 window.addEventListener("offline", () => $("offline").style.display = "block");
 if (!navigator.onLine) $("offline").style.display = "block";
 
+
+// Show/hide password eye on every password field
+document.querySelectorAll('input[type="password"]').forEach(inp => {
+  const wrap = document.createElement("div"); wrap.className = "pw-wrap";
+  inp.parentNode.insertBefore(wrap, inp); wrap.append(inp);
+  const eye = document.createElement("button");
+  eye.type = "button"; eye.className = "pw-eye"; eye.textContent = "👁";
+  eye.setAttribute("aria-label", "הצגת הסיסמה");
+  eye.onclick = () => {
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    eye.textContent = show ? "🙈" : "👁";
+    eye.setAttribute("aria-label", show ? "הסתרת הסיסמה" : "הצגת הסיסמה");
+  };
+  wrap.append(eye);
+});
 // ---- install help (PWA) ----
 let deferredInstall = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
