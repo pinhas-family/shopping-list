@@ -187,6 +187,11 @@ header{padding:8px 0 15px}
 .login-title{display:flex;align-items:center;justify-content:center;gap:9px}
 dialog{border-radius:17px}
 .ibtn{border-radius:10px;min-height:40px;color:var(--g);font-weight:600;background:#e8f1fe;border-color:var(--ln)}
+
+/* Admin member rows: username on its own line, short reset button */
+#adminDetail .lrow{flex-wrap:wrap;gap:8px}
+#adminDetail .lbody{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;direction:ltr;text-align:right;font-size:15px}
+#adminDetail .ibtn{flex:none;padding:8px 14px;font-size:14px}
 </style>
 </head>
 <body>
@@ -567,7 +572,7 @@ async function adminHouseholdDetail(hid, name){
       r.append(b);
       if (email) {
         const btn = document.createElement("button"); btn.type = "button"; btn.className = "ibtn";
-        btn.textContent = "קישור איפוס סיסמה";
+        btn.textContent = "איפוס סיסמה";
         btn.onclick = () => generateResetLink(email, btn);
         r.append(btn);
       }
