@@ -34,6 +34,13 @@ form.add{padding:10px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:
 input[type=text],input[type=email],input[type=password],input[type=date]{width:100%;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:#fff;color:var(--tx);font-size:16px}
 form.add input[type=date]{grid-column:1/2}
 .addrow{display:flex;gap:8px;grid-column:1/-1}
+/* Admin invite form: stacked, full-width, touch-friendly */
+.invite-form{display:grid;gap:10px;margin-top:12px}
+.invite-form label{font-size:13px;color:var(--mu);display:grid;gap:4px}
+.invite-form .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.invite-form select{width:100%;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;background:#fff;font-size:16px}
+.invite-form .btn{width:100%;padding:13px;font-size:16px}
+
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px}
 .chip{border:1px solid var(--ln);background:#fff;color:var(--tx);border-radius:999px;padding:6px 12px;font-size:14px}
 .chip.on{background:var(--g);border-color:var(--g);color:#fff}
@@ -552,13 +559,18 @@ async function adminHouseholdDetail(hid, name){
     invSnap.docs.forEach(d => { const i = d.data();
       if (i.status === "pending") addRow(i.emailLower + " · הזמנה ממתינה", i.emailLower); });
     // Invite by username (pre-created account; Ehud enters the details).
-    const form = document.createElement("div"); form.className = "addrow"; form.style.marginTop = "10px";
-    const firstInp = document.createElement("input"); firstInp.type = "text"; firstInp.dir = "ltr";
-    firstInp.placeholder = "first name (EN)"; firstInp.setAttribute("aria-label", "שם פרטי באנגלית");
-    const familyInp = document.createElement("input"); familyInp.type = "text"; familyInp.dir = "ltr";
-    familyInp.placeholder = "family name (EN)"; familyInp.setAttribute("aria-label", "שם משפחה באנגלית");
-    const inp = document.createElement("input"); inp.type = "text"; inp.dir = "ltr";
-    inp.placeholder = "anava.klinger@shoppinglist"; inp.setAttribute("aria-label", "שם כניסה להזמנה");
+    const form = document.createElement("div"); form.className = "invite-form";
+    const mkField = (labelText, placeholder) => {
+      const lab = document.createElement("label"); lab.textContent = labelText;
+      const i = document.createElement("input"); i.type = "text"; i.dir = "ltr";
+      i.placeholder = placeholder; i.autocomplete = "off"; lab.append(i);
+      return [lab, i];
+    };
+    const [firstLab, firstInp] = mkField("שם פרטי באנגלית", "anava");
+    const [familyLab, familyInp] = mkField("שם משפחה באנגלית", "klinger");
+    const [userLab, inp] = mkField("שם משתמש (נוצר אוטומטית, אפשר לערוך)", "anava.klinger@shoppinglist");
+    const row2 = document.createElement("div"); row2.className = "row2";
+    row2.append(firstLab, familyLab);
     const suggest = () => { const u = suggestUsername(firstInp.value, familyInp.value); if (u) inp.value = u; };
     firstInp.oninput = suggest; familyInp.oninput = suggest;
     const role = document.createElement("select");
@@ -585,7 +597,8 @@ async function adminHouseholdDetail(hid, name){
         adminHouseholdDetail(hid, name);
       } catch { toast("יצירת ההזמנה נכשלה"); btn.disabled = false; }
     };
-    form.append(firstInp, familyInp, inp, role, btn); card.append(form);
+    const roleLab = document.createElement("label"); roleLab.textContent = "תפקיד"; roleLab.append(role);
+    form.append(row2, userLab, roleLab, btn); card.append(form);
     const note = document.createElement("div"); note.className = "sub"; note.style.marginTop = "8px";
     note.textContent = "קישור האיפוס חד־פעמי ומוגבל בזמן. שלח אותו לחבר בוואטסאפ בלבד.";
     card.append(note);
