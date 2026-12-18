@@ -564,11 +564,19 @@ async function adminHouseholdDetail(hid, name){
     const role = document.createElement("select");
     role.innerHTML = '<option value="member">חבר</option><option value="owner">בעלים</option>';
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn"; btn.textContent = "הזמנה";
+    btn.textContent = "יצירת חשבון והזמנה";
     btn.onclick = async () => {
       const email = normalizeUsername(inp.value);
       if (!email) { toast("שם כניסה אינו תקין"); return; }
       btn.disabled = true;
       try {
+        const idToken = await auth.currentUser.getIdToken();
+        const cres = await fetch(RESET_WORKER_URL + "/create-user", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + idToken },
+          body: JSON.stringify({ email }),
+        });
+        if (!cres.ok) { toast("יצירת החשבון נכשלה"); btn.disabled = false; return; }
         await setDoc(doc(collection(db, "households", hid, "invites")),
           { emailLower: email, role: role.value, householdName: name, status: "pending",
             expiresAt: new Date(Date.now() + 7 * 86400000), createdAt: serverTimestamp(),

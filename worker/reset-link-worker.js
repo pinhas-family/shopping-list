@@ -1,4 +1,4 @@
-// PROTOTYPE ONLY — not deployed. Cloudflare Worker (free tier) that lets the
+// Deployed on Cloudflare Free. Cloudflare Worker (free tier) that lets the
 // admin generate a Firebase password-reset LINK from inside the app, for
 // non-real email-style usernames. The admin sends the link via WhatsApp;
 // the recipient opens the app reset page (prototype/reset.html) and sets a
@@ -144,6 +144,37 @@ export async function generateResetLink(email, env, deps = {}) {
   return data.oobLink;
 }
 
+
+// Admin creates a login account with a random temporary password nobody
+// knows; the member sets their own password via the reset link.
+export async function createUserAccount(email, env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const accessToken = deps.accessToken ||
+    await serviceAccountAccessToken(env, deps);
+  const rand = new Uint8Array(24);
+  (deps.crypto || crypto).getRandomValues(rand);
+  const tempPassword = b64url(rand) + 'Aa1!';
+  const res = await fetchFn(
+    `https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID,
+      },
+      body: JSON.stringify({ email, password: tempPassword, emailVerified: false }),
+    });
+  if (res.status === 409) return { created: false, exists: true };
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const msg = String(data?.error?.message || '');
+    if (msg.includes('EMAIL_EXISTS')) return { created: false, exists: true };
+    throw new Error('create_failed');
+  }
+  const data = await res.json();
+  return { created: true, uid: data.localId };
+}
+
 // Simple in-isolate rate limit (best effort; also enable Cloudflare rate
 // limiting rules on deploy). Keyed by admin uid.
 const hits = new Map();
@@ -193,6 +224,15 @@ export async function handleRequest(request, env, deps = {}) {
   const email = String(body.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return json({ error: 'bad_email' }, 400, allowedOrigin);
+  }
+  const path = new URL(request.url).pathname;
+  if (path === '/create-user') {
+    try {
+      const result = await (deps.createUserAccount || createUserAccount)(email, env, deps);
+      return json(result, 200, allowedOrigin);
+    } catch {
+      return json({ error: 'create_user_failed' }, 502, allowedOrigin);
+    }
   }
   try {
     const link = await (deps.generateResetLink || generateResetLink)(email, env, deps);
