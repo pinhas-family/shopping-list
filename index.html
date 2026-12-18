@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1757a5">
+<meta name="theme-color" content="#1f6fd0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="קניות">
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAADl0lEQVR4nO3b7W3cRhRA0VXgHpTOFKQ/BSktXSg/4gCGobX2i+TbO+cUYHCGV7MPJvny+vb+cYKI346+AHgkQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYIm5dvRF3Cpf/7+8+5/4/c//nrAlTDZUif0I/4omG2poE8nUdctF/Tp9F/Uwm5aMmi6lg7aKd2zdND0CJoUQZPy8vr2/nH0RWzl0hnZA5cOJzQp6aCdvOtJB30p/33XIWhS8kEbO9aSD5q1CPo7c3TD07zgvwdRb2uP8W+JE9ocPcMer+0uETSzbBm1oDnEVlEvE7SxYw3LBM0aBE2KoDnEViPgUkGbo/s8WDlD/Lc5+uHUUic0fcsF7eQ93pb3YLmg2c7R48bpJOizJtwcridodrX1yLdk0OboriWDvpSx43JT9krQpCwbtLFjf75YGWDKT+lkk/ZI0KQsHbSxYz977fXSQdMj6AtMmhGnmbY3giZl+aDN0dvbc4+XD/pS035aJ5i4J4ImRdAnY8eW9t5bQZMi6CtMnBmPMnUvBE2KoL8zRz/eEXsq6CtN/and0+Q9EDQpgv6BseNxjtpLQZMi6BtMniG3Nn3tgiZF0D8xR9/vyD0U9I2m//Ru4RnWLGhSXl7f3j+OvoiJnuE0mujokc0JTYqgSRE0KYI+4+hZ8BlN2DNBkyLoX5hw4jyLKXsl6C9MuVGTTdojQV9g0g2bZtreeLBCihOaFEGTImhSBE2KoEkRNCmCJkXQpHw7+gIKPvu6ZdoTtK+c+0Ln2dbhSeEdLvlM6xmC+Godz7CG/wn6Rtd8czg1iGu/m5y6jh+ZoW9wbQg+uN2PoK90a5zTor7leqat4TOCvsK9N3RKEPdcx5Q1nCNoUgRNiqBJETQpgiZF0Fe498HClAcT91zHlDWcI+gr3XpDp4Vwy/VMW8NnBH2Da2/sM4RQ4V2OO3g5aR5BP4DXR+cQNClmaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCkCJoUQZMiaFIETYqgSRE0KYImRdCk/AuCprlMGRI4DwAAAABJRU5ErkJggg==">
 <title>רשימת קניות</title>
 <style>
-:root{--g:#1757a5;--gl:#e3efff;--bg:#f3f7fc;--card:#fff;--tx:#152820;--mu:#45576f;--ln:#d4e1f0;--rd:#c2412d;--am:#80520c}
+:root{--g:#1f6fd0;--gl:#e3efff;--bg:#f3f7fc;--card:#fff;--tx:#152820;--mu:#45576f;--ln:#d4e1f0;--rd:#c2412d;--am:#80520c}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;-webkit-text-size-adjust:100%}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -102,7 +102,7 @@ dialog h3{margin:0 0 10px}
 
 /* Shopping screen only. The account, lists overview and dialogs keep their styles. */
 body:has(#app:not([hidden])){background:#f3f7fc}
-#app{--g:#1757a5;--gl:#e3efff;--tx:#152820;--mu:#45576f;--ln:#d4e1f0;--am:#80520c;--bg:#ecf3fc;--card:#fff;color:var(--tx);padding:2px 2px 0}
+#app{--g:#1f6fd0;--gl:#e3efff;--tx:#152820;--mu:#45576f;--ln:#d4e1f0;--am:#80520c;--bg:#ecf3fc;--card:#fff;color:var(--tx);padding:2px 2px 0}
 #app header{padding:8px 0 15px;gap:10px}
 #app .shop-title{display:flex;align-items:center;gap:9px;min-width:0}
 #app h1{font-size:clamp(20px,6.8vw,28px);line-height:1.22;font-weight:800}
@@ -165,7 +165,7 @@ body:has(#app:not([hidden])){background:#f3f7fc}
   #app form.add:has(.mic:not([hidden])){grid-template-columns:44px 1fr}
 }
 #app .shop-icon{background:#fff0df;color:#934015}
-#selfPwDialog{--g:#1757a5;--mu:#45576f;--ln:#d4e1f0}
+#selfPwDialog{--g:#1f6fd0;--mu:#45576f;--ln:#d4e1f0}
 #selfPwForm label{display:block;margin:10px 0 4px;font-size:14px}
 #selfPwForm .dlgrow{margin-top:12px}#selfPwStatus{min-height:1.35em;margin:8px 0;font-size:14px;color:var(--mu)}
 #selfPwStatus[data-error]{color:var(--rd)}
