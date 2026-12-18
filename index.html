@@ -1116,7 +1116,15 @@ async function showInstallHelp(){
 }
 $("installHelpBtn").onclick = showInstallHelp;
 $("installHelpBtn2").onclick = showInstallHelp;
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!reloaded && sessionStorage.getItem("swReloaded") !== "1") {
+      reloaded = true; sessionStorage.setItem("swReloaded", "1"); location.reload();
+    }
+  });
+}
 </script>
 </body>
 </html>
