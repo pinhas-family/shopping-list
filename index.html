@@ -183,7 +183,7 @@ body:has(#app:not([hidden])){background:#f3f7fc}
     <header>
       <div class="shop-title">
         <span class="shop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-2 9H5zM7 10l3-6m7 6-3-6m-3 9v3m4-3v3"/></svg></span>
-        <h1>רשימת קניות</h1>
+        <div><h1>רשימת קניות</h1><div class="sub" id="hhName"></div></div>
       </div>
       <button class="btn ghost" id="logout" type="button">יציאה</button>
     </header>
@@ -220,6 +220,37 @@ body:has(#app:not([hidden])){background:#f3f7fc}
     <div id="lists"></div>
   </section>
 
+  <section id="inviteView" hidden>
+    <header><h1 style="font-size:20px">הזמנה למשק בית</h1><span class="sp"></span>
+      <button class="btn ghost adminOpen" type="button" hidden>ניהול משקי בית</button>
+      <button class="btn ghost logoutBtn" type="button">יציאה</button></header>
+    <div id="inviteBody"></div>
+  </section>
+
+  <section id="adminView" hidden>
+    <header><button class="btn ghost" id="adminBack" type="button">‹ חזרה</button><span class="sp"></span>
+      <h1 style="font-size:20px">ניהול משקי בית</h1></header>
+    <div class="card" style="padding:12px;margin-bottom:12px">
+      <b>פתיחת משק בית חדש</b>
+      <div class="addrow" style="margin-top:8px"><input id="newHhName" type="text" maxlength="60" placeholder="שם משק הבית (ייחודי)"><button class="btn" id="createHhBtn" type="button">יצירה</button></div>
+      <div class="err" id="adminErr"></div>
+    </div>
+    <div id="adminHouseholds"></div>
+    <div id="adminDetail"></div>
+  </section>
+
+  <section id="resetView" class="card" hidden style="max-width:380px;margin:12vh auto 0;padding:20px">
+    <h1 style="text-align:center">הגדרת סיסמה חדשה</h1>
+    <p class="sub" id="resetAccount" dir="auto" style="text-align:center"></p>
+    <div style="display:grid;gap:10px">
+      <input id="resetPw1" type="password" autocomplete="new-password" placeholder="סיסמה חדשה (לפחות 12 תווים)" dir="ltr">
+      <input id="resetPw2" type="password" autocomplete="new-password" placeholder="אימות סיסמה" dir="ltr">
+      <div class="err" id="resetMsg" role="status"></div>
+      <button class="btn" id="resetSubmit" type="button" disabled>שמירת סיסמה</button>
+      <button class="link" id="resetBack" type="button">חזרה לכניסה</button>
+    </div>
+  </section>
+
   <section id="listsView" hidden>
     <header>
       <button class="btn ghost" id="listsBack" type="button">‹ חזרה</button>
@@ -242,14 +273,24 @@ body:has(#app:not([hidden])){background:#f3f7fc}
 <script type="module">
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDocFromServer } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
+import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
-const col = collection(db, "items");
+const legacyCol = collection(db, "items");
+// Household mode scopes every query under households/{id}/...; legacy mode is
+// the transition fallback for the original household (flat items collection)
+// until migration + email->UID mapping are done. Rules enforce separation.
+let mode = "legacy", householdId = null, householdName = "", isAdminUser = false, sessionRun = 0;
+const itemsCol = () => mode === "household" ? collection(db, "households", householdId, "items") : legacyCol;
+const listsCol = () => mode === "household" ? collection(db, "households", householdId, "lists") : legacyCol;
+const purchasesCol = () => mode === "household" ? collection(db, "households", householdId, "purchases") : legacyCol;
+const itemRef = id => doc(itemsCol(), id);
+const listRef = id => doc(listsCol(), id);
 
 const CATS = ["מוצרי חלב","ירקות ופירות","קפואים","בשר ודגים","לחם ומאפים","מזווה ויבשים","משקאות","ניקיון","טואלטיקה והיגיינה","אחר"];
 const KW = [
@@ -284,16 +325,15 @@ fillCats($("newCat"), "אחר");
 let catManual = false;
 $("newCat").addEventListener("change", () => { catManual = true; });
 $("newText").addEventListener("input", () => { if (!catManual) $("newCat").value = guessCat($("newText").value) || "אחר"; });
-let allDocs = [], items = [], trash = [], lists = [], purchases = [], unsub = null, sortByDate = true;
+let allDocs = [], items = [], trash = [], lists = [], purchases = [], unsubs = [], sortByDate = true;
 const boughtOpen = new Map();
-const bfTried = new Set();
 const MAIN = "main";
-let curList = localStorage.getItem("curList") || MAIN;
+let curList = MAIN;
 const listOf = i => i.listId || MAIN;
 
 function toast(m, undoFn){ const t=$("toast"); t.textContent=m; if (undoFn) { const b=document.createElement("button"); b.type="button"; b.textContent="ביטול"; b.onclick=()=>{ t.style.display="none"; undoFn(); }; t.append(b); } t.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display="none", undoFn ? 10000 : 3000); }
 function ask(title, bodyEl, buttons){ return new Promise(res => { const d=$("dlg"); $("dlgT").textContent=title; const b=$("dlgB"); b.textContent=""; if (bodyEl) b.append(bodyEl); const bt=$("dlgBtns"); bt.textContent=""; buttons.forEach(([label,val,cls]) => { const x=document.createElement("button"); x.type="button"; x.className="btn"+(cls?" "+cls:""); x.textContent=label; x.onclick=()=>{ d.close(); res(typeof val==="function"?val():val); }; bt.append(x); }); d.onclose=()=>res(null); d.showModal(); }); }
-function show(which){ for (const id of ["loading","login","app"]) $(id).hidden = id !== which; }
+function show(which){ for (const id of ["loading","login","app","inviteView","adminView","resetView"]) $(id).hidden = id !== which; if (which !== "app") $("listsView").hidden = true; }
 function today(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
 function fmt(d){ const [y,m,dd]=d.split("-").map(Number); return new Date(y,m-1,dd).toLocaleDateString("he-IL",{weekday:"short",day:"numeric",month:"numeric"}); }
 function shortName(e){ return (e||"").split("@")[0]; }
@@ -303,44 +343,288 @@ const ERR = {
   "auth/invalid-email":"כתובת אימייל לא תקינה","auth/too-many-requests":"יותר מדי ניסיונות, נסו שוב עוד כמה דקות","auth/network-request-failed":"אין חיבור לאינטרנט"
 };
 
-function checkPilotMenu(user){
-  const menu=$("pilotMenu");menu.hidden=true;
-  if(!user)return;
-  getDocFromServer(doc(db,"householdPilotAccess",user.uid)).then(result=>{
-    if(auth.currentUser===user)menu.hidden=result.data()?.active!==true;
-  }).catch(()=>{});
+// ---- session / household resolution ----
+// Admin UI gating (Ehud's requirement): management screens are visible ONLY
+// to an active admin (admins/{uid}.active). Non-admins never see the menu
+// or buttons. Rules + Worker enforce admin-only server-side regardless.
+function applyAdminGating(){
+  $("pilotMenu").hidden = !isAdminUser;
+  document.querySelectorAll(".adminOpen").forEach(b => { b.hidden = !isAdminUser; });
+  if (!isAdminUser && !$("adminView").hidden) show(auth.currentUser ? "app" : "login");
 }
-$("pilotMenu").onclick=()=>location.assign("pilot.html");
-onAuthStateChanged(auth, user => {
-  checkPilotMenu(user);
-  if (!user || user.uid !== selfPwUser) { if ($("selfPwDialog").open) $("selfPwDialog").close(); }
-  if (unsub) { unsub(); unsub = null; }
-  if (!user) { allDocs = []; items = []; lists = []; openLists(false); show("login"); return; }
+$("pilotMenu").onclick = () => openAdmin();
+document.querySelectorAll(".adminOpen").forEach(b => b.onclick = () => openAdmin());
+document.querySelectorAll(".logoutBtn").forEach(b => b.onclick = () => signOut(auth));
+$("adminBack").onclick = () => { if (householdId || mode === "legacy") { show("app"); render(); } else resolveSession(auth.currentUser); };
+
+function stopSubs(){ unsubs.forEach(u => { try { u(); } catch {} }); unsubs = []; }
+function cleanupTrash(docs){
+  const cut = Date.now() - 30*86400000;
+  const old = docs.filter(d => d.deleted && d.deletedAt && d.deletedAt < cut);
+  if (old.length) { const b = writeBatch(db); old.slice(0, 400).forEach(d => b.delete(itemRef(d.id))); b.commit().catch(() => {}); }
+}
+function subscribeLegacy(user){
+  mode = "legacy"; householdId = null; householdName = "משפחת פנחס";
+  $("hhName").textContent = householdName;
+  curList = localStorage.getItem(curListKey(user.uid, null)) || MAIN;
   show("app");
-  unsub = onSnapshot(query(col, orderBy("createdAt", "asc")), snap => {
+  unsubs.push(onSnapshot(query(legacyCol, orderBy("createdAt", "asc")), snap => {
     allDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     lists = allDocs.filter(d => d.kind === "list");
     purchases = allDocs.filter(d => d.kind === "purchase");
-    // One-time attribution backfill (Ehud's instruction, Dec 16 2026): old list docs without
-    // creator/date get attributed to him with the backfill date, marked so the UI shows it
-    // as an assignment, not an original creation date. Existing values are never overwritten.
-    const EHUD = "ehud@pinhas.shoppinglist", BF_DATE = new Date("2026-12-16T00:00:00+02:00");
-    if (!lists.some(l => l.id === MAIN) && !bfTried.has(MAIN)) {
-      bfTried.add(MAIN);
-      setDoc(doc(db, "items", MAIN), { kind: "list", name: "הרשימה הראשית", text: "הרשימה הראשית", archived: false, createdBy: EHUD, createdAt: BF_DATE, metaBackfilled: true }).catch(() => {});
+    // No attribution backfill: a missing main list is created for the
+    // current user only, existing docs are never rewritten on load.
+    if (!lists.some(l => l.id === MAIN)) {
+      setDoc(listRef(MAIN), { kind: "list", name: "הרשימה הראשית", text: "הרשימה הראשית", archived: false, createdBy: user.email, createdByUid: user.uid, createdAt: serverTimestamp() }).catch(() => {});
     }
-    lists.filter(l => (!l.createdBy || !l.createdAt) && !bfTried.has(l.id)).forEach(l => {
-      bfTried.add(l.id);
-      const up = { metaBackfilled: true };
-      if (!l.createdBy) up.createdBy = EHUD;
-      if (!l.createdAt) up.createdAt = BF_DATE;
-      setDoc(doc(db, "items", l.id), up, { merge: true }).catch(() => {});
-    });
-    const cut = Date.now() - 30*86400000;
-    const old = allDocs.filter(d => d.kind !== "list" && d.deleted && d.deletedAt && d.deletedAt < cut);
-    if (old.length) { const b = writeBatch(db); old.slice(0, 400).forEach(d => b.delete(doc(db, "items", d.id))); b.commit().catch(() => {}); }
+    cleanupTrash(allDocs.filter(d => d.kind !== "list" && d.kind !== "purchase"));
     render();
-  }, err => { console.error(err); toast(err.code === "permission-denied" ? "אין הרשאה. האימייל שלך לא ברשימת המשפחה" : "שגיאה בטעינה"); });
+  }, err => { console.error(err); toast(err.code === "permission-denied" ? "אין הרשאה לחשבון הזה" : "שגיאה בטעינה"); }));
+}
+async function ensureMainList(user){
+  try {
+    const snap = await getDoc(listRef(MAIN));
+    if (!snap.exists()) await setDoc(listRef(MAIN), { name: "הרשימה הראשית", archived: false, createdBy: user.email, createdByUid: user.uid, createdAt: serverTimestamp() });
+  } catch {}
+}
+function subscribeHousehold(user, hid, name){
+  mode = "household"; householdId = hid; householdName = name || "";
+  $("hhName").textContent = householdName;
+  curList = localStorage.getItem(curListKey(user.uid, hid)) || MAIN;
+  localStorage.setItem("household:" + user.uid, hid);
+  show("app");
+  const parts = { lists: [], items: [], purchases: [] };
+  const emit = () => {
+    lists = parts.lists; purchases = parts.purchases;
+    allDocs = [...parts.lists.map(d => ({ ...d, kind: "list" })),
+               ...parts.items.map(d => ({ ...d, kind: "item" })),
+               ...parts.purchases.map(d => ({ ...d, kind: "purchase" }))];
+    cleanupTrash(parts.items);
+    render();
+  };
+  const onErr = err => { console.error(err); toast(err.code === "permission-denied" ? "אין הרשאה למשק הבית הזה" : "שגיאה בטעינה"); };
+  unsubs.push(onSnapshot(query(listsCol(), orderBy("createdAt", "asc")),
+    snap => { parts.lists = snap.docs.map(d => ({ id: d.id, ...d.data() })); emit(); }, onErr));
+  unsubs.push(onSnapshot(query(itemsCol(), orderBy("createdAt", "asc")),
+    snap => { parts.items = snap.docs.map(d => ({ id: d.id, ...d.data() })); emit(); }, onErr));
+  unsubs.push(onSnapshot(query(purchasesCol(), orderBy("createdAt", "asc")),
+    snap => { parts.purchases = snap.docs.map(d => ({ id: d.id, ...d.data() })); emit(); }, onErr));
+  ensureMainList(user);
+}
+async function resolveSession(user){
+  const run = ++sessionRun;
+  stopSubs();
+  allDocs = []; items = []; lists = []; purchases = [];
+  if (!user) { isAdminUser = false; applyAdminGating(); openLists(false); show("login"); return; }
+  show("loading");
+  // Admin check: own admins/{uid} doc only (rules allow get for self).
+  try {
+    const a = await getDoc(doc(db, "admins", user.uid));
+    isAdminUser = canSeeAdminUI(a.exists() ? a.data() : null);
+  } catch { isAdminUser = false; }
+  if (run !== sessionRun) return;
+  applyAdminGating();
+  // Membership discovery (collectionGroup, own uid only per rules).
+  let memberships = [];
+  try {
+    const snap = await getDocs(query(collectionGroup(db, "members"), where("uid", "==", user.uid)));
+    memberships = snap.docs.map(d => ({ householdId: d.ref.parent.parent.id, ...d.data() }));
+  } catch {}
+  if (run !== sessionRun) return;
+  const picked = pickHousehold(memberships, localStorage.getItem("household:" + user.uid));
+  if (picked) {
+    let name = "";
+    try { const h = await getDoc(doc(db, "households", picked.householdId)); if (h.exists()) name = h.data().name || ""; } catch {}
+    if (run !== sessionRun) return;
+    subscribeHousehold(user, picked.householdId, name);
+    return;
+  }
+  // Pending invites addressed to this account's username.
+  let invites = [];
+  try {
+    const snap = await getDocs(query(collectionGroup(db, "invites"),
+      where("emailLower", "==", (user.email || "").toLowerCase())));
+    invites = snap.docs.map(d => ({ id: d.id, householdId: d.ref.parent.parent.id,
+      ...d.data(), expiresAtMs: d.data().expiresAt?.toMillis?.() }));
+  } catch {}
+  if (run !== sessionRun) return;
+  const pending = pendingInvites(invites, Date.now());
+  if (pending.length) { renderInvites(user, pending); show("inviteView"); return; }
+  // Transition fallback for the original household; everyone else: no access.
+  if (isLegacyFamily(user.email)) { subscribeLegacy(user); return; }
+  renderInvites(user, []);
+  show("inviteView");
+}
+function renderInvites(user, pending){
+  const box = $("inviteBody"); box.textContent = "";
+  if (!pending.length) {
+    const d = document.createElement("div"); d.className = "empty card";
+    d.textContent = "לחשבון הזה אין עדיין גישה למשק בית. בקשו מהמנהל הזמנה לשם הכניסה " + (user.email || "") + ".";
+    box.append(d); return;
+  }
+  pending.forEach(inv => {
+    const card = document.createElement("div"); card.className = "card"; card.style.cssText = "padding:14px;margin-bottom:10px";
+    const t = document.createElement("div");
+    t.textContent = "הוזמנת להצטרף למשק בית" + (inv.householdName ? " ״" + inv.householdName + "״" : "") + " בתפקיד " + (inv.role === "owner" ? "בעלים" : "חבר") + ".";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "אישור הצטרפות"; b.style.marginTop = "10px";
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, "households", inv.householdId, "members", user.uid),
+          { uid: user.uid, emailLower: (user.email || "").toLowerCase(), role: inv.role || "member", active: true, inviteId: inv.id, joinedAt: serverTimestamp() });
+        batch.update(doc(db, "households", inv.householdId, "invites", inv.id),
+          { status: "accepted", acceptedByUid: user.uid, acceptedAt: serverTimestamp() });
+        await batch.commit();
+        toast("הצטרפת למשק הבית");
+        resolveSession(user);
+      } catch { toast("ההצטרפות נכשלה. ייתכן שההזמנה פגה או בוטלה."); b.disabled = false; }
+    };
+    card.append(t, b); box.append(card);
+  });
+}
+
+// ---- admin (visible only to active admin; rules enforce server-side) ----
+async function openAdmin(){
+  if (!isAdminUser) return; // non-admins never reach management UI
+  closeShopActions(); show("adminView");
+  $("adminErr").textContent = "";
+  const box = $("adminHouseholds"); box.textContent = "טוען…";
+  try {
+    const snap = await getDocs(collection(db, "households"));
+    box.textContent = "";
+    if (snap.empty) { box.innerHTML = '<div class="empty card">אין עדיין משקי בית.</div>'; return; }
+    snap.docs.forEach(d => {
+      const h = d.data();
+      const row = document.createElement("div"); row.className = "lrow card"; row.style.marginBottom = "8px";
+      const body = document.createElement("div"); body.className = "lbody";
+      const n = document.createElement("div"); n.className = "lname"; n.textContent = h.name || d.id;
+      const m = document.createElement("div"); m.className = "lmeta"; m.textContent = h.active ? "פעיל" : "מושבת";
+      body.append(n, m); body.onclick = () => adminHouseholdDetail(d.id, h.name || "");
+      row.append(body); box.append(row);
+    });
+  } catch { box.textContent = ""; $("adminErr").textContent = "טעינת משקי הבית נכשלה. ייתכן שנדרשת התחברות מחדש כמנהל."; }
+}
+$("createHhBtn").onclick = async () => {
+  if (!isAdminUser) return;
+  const name = $("newHhName").value.trim();
+  $("adminErr").textContent = "";
+  let nameKey;
+  try { nameKey = householdNameKey(name); }
+  catch { $("adminErr").textContent = "שם משק הבית אינו תקין."; return; }
+  const hid = (crypto.randomUUID ? crypto.randomUUID() : "hh-" + Date.now());
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "householdNames", nameKey), { householdId: hid, createdAt: serverTimestamp() });
+    batch.set(doc(db, "households", hid),
+      { name, nameKey, active: true, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() });
+    await batch.commit();
+    $("newHhName").value = ""; toast("משק הבית נוצר");
+    openAdmin(); adminHouseholdDetail(hid, name);
+  } catch { $("adminErr").textContent = "היצירה נכשלה. ייתכן ששם משק הבית כבר קיים."; }
+};
+async function adminHouseholdDetail(hid, name){
+  if (!isAdminUser) return;
+  const box = $("adminDetail"); box.textContent = "טוען…";
+  try {
+    const [memSnap, invSnap] = await Promise.all([
+      getDocs(collection(db, "households", hid, "members")),
+      getDocs(collection(db, "households", hid, "invites")),
+    ]);
+    box.textContent = "";
+    const card = document.createElement("div"); card.className = "card"; card.style.padding = "12px";
+    const title = document.createElement("b"); title.textContent = "חברים והזמנות — " + name;
+    card.append(title);
+    const addRow = (label, email) => {
+      const r = document.createElement("div"); r.className = "lrow";
+      const b = document.createElement("div"); b.className = "lbody"; b.textContent = label;
+      r.append(b);
+      if (email) {
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "ibtn";
+        btn.textContent = "קישור איפוס סיסמה";
+        btn.onclick = () => generateResetLink(email, btn);
+        r.append(btn);
+      }
+      card.append(r);
+    };
+    memSnap.docs.forEach(d => { const m = d.data();
+      addRow((m.emailLower || d.id) + " · " + (m.role === "owner" ? "בעלים" : "חבר") + (m.active ? "" : " · מושבת"), m.emailLower); });
+    invSnap.docs.forEach(d => { const i = d.data();
+      if (i.status === "pending") addRow(i.emailLower + " · הזמנה ממתינה", i.emailLower); });
+    // Invite by username (pre-created account; Ehud enters the details).
+    const form = document.createElement("div"); form.className = "addrow"; form.style.marginTop = "10px";
+    const inp = document.createElement("input"); inp.type = "text"; inp.dir = "ltr";
+    inp.placeholder = "name@pinhas.shoppinglist"; inp.setAttribute("aria-label", "שם כניסה להזמנה");
+    const role = document.createElement("select");
+    role.innerHTML = '<option value="member">חבר</option><option value="owner">בעלים</option>';
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn"; btn.textContent = "הזמנה";
+    btn.onclick = async () => {
+      const email = normalizeUsername(inp.value);
+      if (!email) { toast("שם כניסה אינו תקין"); return; }
+      btn.disabled = true;
+      try {
+        await setDoc(doc(collection(db, "households", hid, "invites")),
+          { emailLower: email, role: role.value, householdName: name, status: "pending",
+            expiresAt: new Date(Date.now() + 7 * 86400000), createdAt: serverTimestamp(),
+            createdByUid: auth.currentUser.uid });
+        toast("ההזמנה נוצרה. החבר יראה אותה בכניסה לאפליקציה.");
+        adminHouseholdDetail(hid, name);
+      } catch { toast("יצירת ההזמנה נכשלה"); btn.disabled = false; }
+    };
+    form.append(inp, role, btn); card.append(form);
+    const note = document.createElement("div"); note.className = "sub"; note.style.marginTop = "8px";
+    note.textContent = "קישור האיפוס חד־פעמי ומוגבל בזמן. שלח אותו לחבר בוואטסאפ בלבד.";
+    card.append(note);
+    box.append(card);
+  } catch { box.textContent = ""; $("adminErr").textContent = "טעינת החברים נכשלה."; }
+}
+async function generateResetLink(email, btn){
+  if (!isAdminUser) return;
+  btn.disabled = true;
+  try {
+    const idToken = await auth.currentUser.getIdToken();
+    const res = await fetch(RESET_WORKER_URL + "/reset-link", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + idToken },
+      body: JSON.stringify({ email }),
+    });
+    if (!res.ok) throw Object.assign(new Error("worker"), { status: res.status });
+    const { link } = await res.json();
+    const inp = document.createElement("input"); inp.type = "text"; inp.value = link; inp.readOnly = true; inp.dir = "ltr";
+    const r = await ask("קישור איפוס סיסמה", inp, [["סגירה", null, "ghost"], ["העתקת הקישור", "copy"]]);
+    if (r === "copy") { try { await navigator.clipboard.writeText(link); toast("הקישור הועתק"); } catch { inp.select(); } }
+  } catch (e) { toast(resetLinkErrorMessage(e.status || 0)); }
+  finally { btn.disabled = false; }
+}
+
+// ---- reset-link landing inside the app (mode=resetPassword&oobCode=...) ----
+const resetParams = parseResetParams(location.href);
+let resetActive = Boolean(resetParams);
+if (resetParams) {
+  show("resetView");
+  verifyPasswordResetCode(auth, resetParams.oobCode)
+    .then(email => { $("resetAccount").textContent = email; $("resetSubmit").disabled = false; })
+    .catch(() => { $("resetMsg").textContent = "הקישור פג או כבר נוצל. בקשו קישור חדש מהמנהל."; });
+}
+$("resetSubmit").onclick = async () => {
+  const pw = $("resetPw1").value;
+  if (pw.length < 12) { $("resetMsg").textContent = "הסיסמה קצרה מדי (לפחות 12 תווים)."; return; }
+  if (pw !== $("resetPw2").value) { $("resetMsg").textContent = "הסיסמאות אינן זהות."; return; }
+  $("resetSubmit").disabled = true;
+  try {
+    await confirmPasswordReset(auth, resetParams.oobCode, pw);
+    $("resetMsg").textContent = "הסיסמה הוחלפה. אפשר להיכנס לאפליקציה.";
+    resetActive = false;
+    history.replaceState(null, "", location.pathname);
+    setTimeout(() => resolveSession(auth.currentUser), 1200);
+  } catch { $("resetMsg").textContent = "האיפוס נכשל. בקשו קישור חדש מהמנהל."; $("resetSubmit").disabled = false; }
+};
+$("resetBack").onclick = () => { resetActive = false; history.replaceState(null, "", location.pathname); resolveSession(auth.currentUser); };
+
+onAuthStateChanged(auth, user => {
+  if (!user || user.uid !== selfPwUser) { if ($("selfPwDialog").open) $("selfPwDialog").close(); }
+  if (resetActive) return; // reset landing takes precedence until done
+  resolveSession(user);
 });
 
 async function login(){
@@ -406,7 +690,7 @@ $("newText").addEventListener("paste", e => {
 function addItems(names, due, manualCat, listId = curList){
   if (!auth.currentUser || isArch(listId)) return Promise.reject(new Error("List unavailable"));
   const batch = writeBatch(db), email = auth.currentUser.email;
-  names.forEach(text => batch.set(doc(col), { text, done: false, due: due || "", cat: manualCat || guessCat(text) || "אחר", listId, createdBy: email, createdAt: serverTimestamp() }));
+  names.forEach(text => batch.set(doc(itemsCol()), { text, done: false, due: due || "", cat: manualCat || guessCat(text) || "אחר", listId, createdBy: email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }));
   return batch.commit();
 }
 const MAX_ADD = 100;
@@ -484,12 +768,12 @@ $("clearDone").onclick = async function(){
   softDelete(d, d.length === 1 ? "פריט אחד הוסר" : `${d.length} פריטים הוסרו`);
 };
 function softDelete(list, msg){
-  const now = Date.now(), b = writeBatch(db); list.forEach(i => b.update(doc(db, "items", i.id), { deleted: true, deletedAt: now, deletedBy: auth.currentUser.email }));
+  const now = Date.now(), b = writeBatch(db); list.forEach(i => b.update(itemRef(i.id), { deleted: true, deletedAt: now, deletedBy: auth.currentUser.email }));
   b.commit().catch(() => toast("המחיקה נכשלה"));
   toast(msg, () => restore(list));
 }
 function restore(list){
-  const b = writeBatch(db); list.forEach(i => b.update(doc(db, "items", i.id), { deleted: false, deletedAt: 0 }));
+  const b = writeBatch(db); list.forEach(i => b.update(itemRef(i.id), { deleted: false, deletedAt: 0 }));
   b.commit().then(() => toast("שוחזר")).catch(() => toast("השחזור נכשל"));
 }
 
@@ -507,12 +791,12 @@ $("finishTrip").onclick = async () => {
     const note = document.createElement("p"); note.textContent = "רק הפריטים שסומנו כנקנו יעברו להיסטוריה. השאר יישארו ברשימה.";
     const r = await ask("סיום קנייה", note, [["ביטול", null, "ghost"], [`שמירת קנייה (${done.length})`, "ok"]]);
     if (r !== "ok" || auth.currentUser?.uid !== uid || curList !== listId || isArch(listId)) return;
-    const ref = doc(col), name = listName(listId);
+    const ref = doc(purchasesCol()), name = listName(listId);
     await runTransaction(db, async tx => {
-      const rows = await Promise.all(done.map(i => tx.get(doc(col, i.id))));
+      const rows = await Promise.all(done.map(i => tx.get(itemRef(i.id))));
       if (rows.some(d => !d.exists() || !d.data().done || d.data().deleted || listOf(d.data()) !== listId)) throw new Error("items_changed");
       const snapshots = rows.map(d => ({ id: d.id, ...d.data() }));
-      tx.set(ref, { kind: "purchase", listId, listName: name, items: snapshots, count: snapshots.length, by: email, text: "קנייה", createdAt: serverTimestamp() });
+      tx.set(ref, { kind: "purchase", listId, listName: name, items: snapshots, count: snapshots.length, by: email, byUid: uid, text: "קנייה", createdAt: serverTimestamp() });
       rows.forEach(d => tx.delete(d.ref));
     });
     toast("הקנייה נשמרה בהיסטוריה", () => undoTrip(ref));
@@ -525,9 +809,9 @@ async function undoTrip(ref){
       const purchase = await tx.get(ref);
       if (!purchase.exists() || purchase.data().kind !== "purchase") throw new Error("missing_trip");
       const rows = purchase.data().items;
-      const original = await Promise.all(rows.map(i => tx.get(doc(col, i.id))));
+      const original = await Promise.all(rows.map(i => tx.get(itemRef(i.id))));
       if (original.some(i => i.exists())) throw new Error("items_changed");
-      rows.forEach(({id, ...item}) => tx.set(doc(col, id), item));
+      rows.forEach(({id, ...item}) => tx.set(itemRef(id), { ...item, createdByUid: auth.currentUser.uid }));
       tx.delete(ref);
     });
     toast("הקנייה בוטלה והפריטים חזרו לרשימה");
@@ -541,7 +825,7 @@ async function copyTrip(p, button){
     const ok = await ask("להעתיק את הפריטים לרשימה?", null, [["ביטול", null, "ghost"], ["העתקה", true]]);
     if (!ok || isArch(listId) || !auth.currentUser) return;
     const b = writeBatch(db);
-    (p.items || []).forEach(it => b.set(doc(col), { text: it.text, done: false, due: "", cat: catOf(it), listId, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }));
+    (p.items || []).forEach(it => b.set(doc(itemsCol()), { text: it.text, done: false, due: "", cat: catOf(it), listId, createdBy: auth.currentUser.email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }));
     await b.commit(); toast("הפריטים נוספו לרשימה. הקנייה נשארה בהיסטוריה.");
   } catch { toast("ההעתקה נכשלה"); }
   finally { button.disabled = false; }
@@ -551,7 +835,7 @@ function fmtTs(t){ return t?.toDate?.().toLocaleString("he-IL", { dateStyle: "sh
 // ---- multiple lists ----
 const listName = id => id === MAIN ? ((lists.find(l => l.id === MAIN) || {}).name || "הרשימה הראשית") : ((lists.find(l => l.id === id) || {}).name || "רשימה");
 const isArch = id => !!(lists.find(l => l.id === id) || {}).archived;
-function setList(id){ closeShopActions(); curList = id; localStorage.setItem("curList", id); render(); }
+function setList(id){ closeShopActions(); curList = id; localStorage.setItem(curListKey(auth.currentUser?.uid, householdId), id); render(); }
 // ---- lists overview ----
 let listsViewOpen = false;
 function openLists(o){ listsViewOpen = o; $("listsView").hidden = !o; $("app").hidden = o; if (o) renderListsView(); window.scrollTo(0, 0); }
@@ -562,14 +846,14 @@ async function newList(){
   const inp = document.createElement("input"); inp.type = "text"; inp.placeholder = "שם הרשימה (למשל: קניות לשבת)"; inp.maxLength = 40;
   const r = await ask("רשימה חדשה", inp, [["ביטול", null, "ghost"], ["יצירה", () => inp.value.trim() || null]]);
   if (!r) return;
-  const ref = doc(collection(db, "items"));
-  setDoc(ref, { kind: "list", name: r, text: r, archived: false, createdBy: auth.currentUser.email, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
+  const ref = doc(listsCol());
+  setDoc(ref, { kind: "list", name: r, text: r, archived: false, createdBy: auth.currentUser.email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }).catch(() => toast("היצירה נכשלה"));
   window.__pend = ref.id; setList(ref.id); openLists(false);
 }
 async function renameList(id){
   const inp = document.createElement("input"); inp.type = "text"; inp.value = listName(id); inp.maxLength = 40;
   const r = await ask("שם הרשימה", inp, [["ביטול", null, "ghost"], ["שמירה", () => inp.value.trim() || null]]);
-  if (r) setDoc(doc(db, "items", id), { kind: "list", name: r, text: r, archived: isArch(id), createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה"));
+  if (r) { const cur = lists.find(l => l.id === id) || {}; setDoc(listRef(id), { kind: "list", name: r, text: r, archived: isArch(id), createdByUid: cur.createdByUid || auth.currentUser.uid, createdAt: cur.createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("השמירה נכשלה")); }
 }
 function fmtDate(t){ return t?.toDate?.().toLocaleDateString("he-IL", { day: "numeric", month: "numeric", year: "numeric" }) || ""; }
 function listMeta(l){
@@ -619,7 +903,7 @@ function renderListsView(){
   if (arch.length) { const c2 = document.createElement("div"); c2.className = "card"; arch.forEach(l => c2.append(listRow(l, true))); ar.append(c2); }
 }
 function setArchived(id, v){
-  setDoc(doc(db, "items", id), { kind: "list", name: listName(id), text: listName(id), archived: v, createdAt: (lists.find(l => l.id === id) || {}).createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל"));
+  { const cur = lists.find(l => l.id === id) || {}; setDoc(listRef(id), { kind: "list", name: listName(id), text: listName(id), archived: v, createdByUid: cur.createdByUid || auth.currentUser.uid, createdAt: cur.createdAt || serverTimestamp() }, { merge: true }).catch(() => toast("העדכון נכשל")); }
   toast(v ? "הרשימה הועברה לארכיון" : "הרשימה הוחזרה לפעילה", () => setArchived(id, !v));
 }
 $("unarchive").onclick = () => setArchived(curList, false);
@@ -634,7 +918,7 @@ function sorted(list){
 function row(i){
   const li = document.createElement("li"); li.className = "item" + (i.done ? " done" : ""); li.dataset.id = i.id;
   const chk = document.createElement("button"); chk.className = "chk"; chk.type = "button"; chk.setAttribute("aria-label", i.done ? "בטל סימון" : "סמן כנקנה"); chk.textContent = i.done ? "✓" : "";
-  chk.onclick = () => updateDoc(doc(db, "items", i.id), { done: !i.done, doneBy: auth.currentUser.email }).catch(() => toast("העדכון נכשל"));
+  chk.onclick = () => updateDoc(itemRef(i.id), { done: !i.done, doneBy: auth.currentUser.email }).catch(() => toast("העדכון נכשל"));
   const body = document.createElement("div"); body.className = "body";
   const t = document.createElement("div"); t.className = "txt"; t.textContent = i.text;
   const meta = document.createElement("div"); meta.className = "meta";
@@ -645,7 +929,7 @@ function row(i){
     due.textContent = "לקנות עד " + (i.due === t0 ? "היום" : fmt(i.due));
     const inp = document.createElement("input"); inp.type = "date"; inp.value = i.due; inp.style.cssText = "position:absolute;opacity:0;width:0;height:0";
     due.style.position = "relative"; due.append(inp);
-    inp.onchange = () => updateDoc(doc(db, "items", i.id), { due: inp.value || "" }).catch(() => toast("העדכון נכשל"));
+    inp.onchange = () => updateDoc(itemRef(i.id), { due: inp.value || "" }).catch(() => toast("העדכון נכשל"));
     due.onclick = e => { if (inp.showPicker) { e.preventDefault(); try { inp.showPicker(); } catch {} } };
     meta.append(due);
   }
@@ -657,7 +941,7 @@ function row(i){
     meta.append(added);
   }
   const cs = document.createElement("select"); cs.className = "catsel"; cs.setAttribute("aria-label", "קטגוריה"); fillCats(cs, catOf(i));
-  cs.onchange = () => updateDoc(doc(db, "items", i.id), { cat: cs.value }).catch(() => toast("העדכון נכשל"));
+  cs.onchange = () => updateDoc(itemRef(i.id), { cat: cs.value }).catch(() => toast("העדכון נכשל"));
   meta.append(cs);
   if (i.createdBy) { const w = document.createElement("span"); w.className = "who"; w.textContent = shortName(i.createdBy); meta.append(w); }
   body.append(t, meta);

@@ -1,0 +1,20 @@
+# Cloudflare Worker config — DRY-RUN / PREP ONLY, not deployed.
+# Account subdomain: ehud-pinhas2.workers.dev (Workers Free, no payment).
+# Deploy (only after Ehud's explicit approval + secret setup):
+#   cd worker && npx wrangler deploy
+# Resulting URL: https://shopping-reset-link.ehud-pinhas2.workers.dev
+name = "shopping-reset-link"
+main = "reset-link-worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Non-secret vars (safe in repo). Secrets are set separately, see
+# DEPLOY-CHECKLIST-he.md — NEVER put secret values here.
+[vars]
+FIREBASE_PROJECT_ID = "family-shopping-list-78e01"
+ALLOWED_ORIGIN = "https://pinhas-family.github.io"
+CONTINUE_URL = "https://pinhas-family.github.io/shopping-list/reset.html"
+
+# Secrets (names only; values via `wrangler secret put`):
+#   FIREBASE_SERVICE_ACCOUNT_JSON
+#   ADMIN_EMAILS

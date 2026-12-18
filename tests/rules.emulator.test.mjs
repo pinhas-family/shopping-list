@@ -1,0 +1,279 @@
+// REAL Firestore rules tests against the local emulator.
+// Run: npm run test:rules  (starts emulator via firebase emulators:exec)
+// No production access: project id is a demo-* id, emulator only.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  initializeTestEnvironment, assertSucceeds, assertFails,
+} from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, query, where, getDocs,
+  writeBatch, serverTimestamp, Timestamp,
+} from 'firebase/firestore';
+
+let env;
+const ADMIN = { uid: 'admin-uid', email: 'ehud.pinhas2@gmail.com' };
+const ORIG = { uid: 'orig-uid', email: 'ayala@pinhas.shoppinglist' };
+const DAUGHTER = { uid: 'daughter-uid', email: 'daughter@pinhas.shoppinglist' };
+const HUSBAND = { uid: 'husband-uid', email: 'husband@pinhas.shoppinglist' };
+const OUTSIDER = { uid: 'outsider-uid', email: 'stranger@example.com' };
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+function ctx(u) {
+  return u
+    ? env.authenticatedContext(u.uid, { email: u.email, auth_time: nowSec() })
+    : env.unauthenticatedContext();
+}
+const db = (u) => ctx(u).firestore({ experimentalForceLongPolling: true });
+
+async function seed() {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await setDoc(doc(d, 'admins', ADMIN.uid), { active: true, minAuthTime: 0 });
+    for (const [hid, name, nameKey] of [
+      ['pinhas', 'משפחת פנחס', 'משפחת פנחס'],
+      ['new-home', 'משק בית חדש', 'משק בית חדש'],
+    ]) {
+      await setDoc(doc(d, 'households', hid), {
+        name, nameKey, active: true, createdByUid: ADMIN.uid,
+        createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(d, 'householdNames', nameKey), {
+        householdId: hid, createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(d, 'households', hid, 'lists', 'main'), {
+        name: 'רשימה', createdByUid: 'seed', createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(d, 'households', hid, 'items', 'item1'), {
+        text: 'חלב', listId: 'main', createdByUid: 'seed',
+        createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(d, 'households', hid, 'purchases', 'p1'), {
+        byUid: 'seed', items: ['חלב'], count: 1, createdAt: Timestamp.now(),
+      });
+    }
+    const member = (hid, u, role = 'member') =>
+      setDoc(doc(d, 'households', hid, 'members', u.uid),
+        { uid: u.uid, emailLower: u.email, role, active: true });
+    await member('pinhas', ADMIN, 'owner');
+    await member('pinhas', ORIG);
+    await member('new-home', DAUGHTER, 'owner');
+    await member('new-home', HUSBAND);
+    await setDoc(doc(d, 'items', 'legacy1'), { text: 'לחם' });
+    // Invites in new-home
+    const inv = (id, email, status, expOffsetMs) =>
+      setDoc(doc(d, 'households', 'new-home', 'invites', id), {
+        emailLower: email, status,
+        expiresAt: Timestamp.fromMillis(Date.now() + expOffsetMs),
+      });
+    await inv('inv-husband2', 'husband2@pinhas.shoppinglist', 'pending', 86400e3);
+    await inv('inv-expired', 'expired@pinhas.shoppinglist', 'pending', -1000);
+    await inv('inv-revoked', 'revoked@pinhas.shoppinglist', 'revoked', 86400e3);
+  });
+}
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-shopping-list',
+    // Rules are loaded by `firebase emulators:exec` from firebase.json
+    // (firestore.rules). Loading them again here via the emulator REST
+    // endpoint fails in this sandbox (http2 exception), so don't.
+    firestore: { host: '127.0.0.1', port: 8080 },
+  });
+  await seed();
+});
+after(async () => { await env.cleanup(); });
+// NOTE: env.clearFirestore() (emulator REST) fails in this sandbox with
+// "http2 exception", so seed once per emulator run instead. Each
+// `emulators:exec` run starts from an empty DB; tests use unique ids
+// where they mutate state.
+
+
+const shoppingPaths = (hid) => [
+  ['lists', 'main'], ['items', 'item1'], ['purchases', 'p1'],
+];
+
+test('signed-out denied everywhere', async () => {
+  const d = db(null);
+  for (const hid of ['pinhas', 'new-home']) {
+    await assertFails(getDoc(doc(d, 'households', hid)));
+    for (const [col, id] of shoppingPaths(hid)) {
+      await assertFails(getDoc(doc(d, 'households', hid, col, id)));
+    }
+  }
+  await assertFails(getDoc(doc(d, 'items', 'legacy1')));
+  await assertFails(setDoc(doc(d, 'items', 'x'), { text: 'x' }));
+});
+
+test('original member cannot read/write new household; new member cannot read/write original', async () => {
+  for (const [user, own, other] of [
+    [ORIG, 'pinhas', 'new-home'],
+    [DAUGHTER, 'new-home', 'pinhas'],
+    [HUSBAND, 'new-home', 'pinhas'],
+  ]) {
+    const d = db(user);
+    for (const [col, id] of shoppingPaths(own)) {
+      await assertSucceeds(getDoc(doc(d, 'households', own, col, id)));
+    }
+    for (const [col, id] of shoppingPaths(other)) {
+      await assertFails(getDoc(doc(d, 'households', other, col, id)));
+    }
+    await assertFails(setDoc(doc(d, 'households', other, 'items', 'evil'), {
+      text: 'x', listId: 'main', createdByUid: user.uid,
+      createdAt: Timestamp.now(),
+    }));
+    await assertFails(deleteDoc(doc(d, 'households', other, 'items', 'item1')));
+    await assertFails(getDocs(collection(d, 'households', other, 'items')));
+  }
+});
+
+test('member can add item in own household', async () => {
+  const d = db(DAUGHTER);
+  await assertSucceeds(setDoc(doc(d, 'households', 'new-home', 'items', 'i2'), {
+    text: 'ביצים', listId: 'main', createdByUid: DAUGHTER.uid,
+    createdAt: Timestamp.now(),
+  }));
+});
+
+test('admin cannot read new household shopping data but can manage', async () => {
+  const d = db(ADMIN);
+  for (const [col, id] of shoppingPaths('new-home')) {
+    await assertFails(getDoc(doc(d, 'households', 'new-home', col, id)));
+  }
+  await assertFails(getDocs(collection(d, 'households', 'new-home', 'items')));
+  // Manage: read household, members, invites; add member; create invite.
+  await assertSucceeds(getDoc(doc(d, 'households', 'new-home')));
+  await assertSucceeds(getDocs(collection(d, 'households', 'new-home', 'members')));
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'members', 'extra-uid'),
+    { role: 'member', active: true }));
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'invites', 'inv-new'), {
+      emailLower: 'someone@pinhas.shoppinglist', status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+    }));
+  // Admin IS a member of original household.
+  await assertSucceeds(getDoc(doc(d, 'households', 'pinhas', 'items', 'item1')));
+});
+
+test('non-admin cannot create household or manage members', async () => {
+  const d = db(OUTSIDER);
+  const batch = writeBatch(d);
+  batch.set(doc(d, 'householdNames', 'בית זר'), {
+    householdId: 'evil-home', createdAt: serverTimestamp(),
+  });
+  batch.set(doc(d, 'households', 'evil-home'), {
+    name: 'בית זר', nameKey: 'בית זר', active: true,
+    createdByUid: OUTSIDER.uid, createdAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
+  await assertFails(setDoc(
+    doc(db(DAUGHTER), 'households', 'pinhas', 'members', DAUGHTER.uid),
+    { role: 'member', active: true }));
+});
+
+test('admin creates household with unique name; duplicate name blocked', async () => {
+  const d = db(ADMIN);
+  const create = (hid, name) => {
+    const batch = writeBatch(d);
+    batch.set(doc(d, 'householdNames', name), {
+      householdId: hid, createdAt: serverTimestamp(),
+    });
+    batch.set(doc(d, 'households', hid), {
+      name, nameKey: name, active: true,
+      createdByUid: ADMIN.uid, createdAt: serverTimestamp(),
+    });
+    return batch.commit();
+  };
+  await assertSucceeds(create('third-home', 'בית שלישי'));
+  // Duplicate of existing seeded name:
+  await assertFails(create('dup-home', 'משפחת פנחס'));
+  // Duplicate of just-created name:
+  await assertFails(create('dup-home2', 'בית שלישי'));
+});
+
+test('invite accept only by correct account, pending and unexpired', async () => {
+  const invitee = { uid: 'husband2-uid', email: 'husband2@pinhas.shoppinglist' };
+  const d = db(invitee);
+  // Wrong account cannot accept someone else's invite:
+  await assertFails(updateDoc(
+    doc(db(OUTSIDER), 'households', 'new-home', 'invites', 'inv-husband2'),
+    { status: 'accepted', acceptedByUid: OUTSIDER.uid, acceptedAt: Timestamp.now() }));
+  await assertFails(setDoc(
+    doc(db(OUTSIDER), 'households', 'new-home', 'members', OUTSIDER.uid),
+    { role: 'member', active: true, inviteId: 'inv-husband2' }));
+  // Correct account: create membership + accept invite.
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'members', invitee.uid),
+    { role: 'member', active: true, inviteId: 'inv-husband2' }));
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'new-home', 'invites', 'inv-husband2'),
+    { status: 'accepted', acceptedByUid: invitee.uid, acceptedAt: Timestamp.now() }));
+  // Now a member: can read shopping data.
+  await assertSucceeds(getDoc(doc(d, 'households', 'new-home', 'items', 'item1')));
+});
+
+test('expired and revoked invites rejected', async () => {
+  for (const [id, email] of [
+    ['inv-expired', 'expired@pinhas.shoppinglist'],
+    ['inv-revoked', 'revoked@pinhas.shoppinglist'],
+  ]) {
+    const u = { uid: `${id}-uid`, email };
+    const d = db(u);
+    await assertFails(setDoc(
+      doc(d, 'households', 'new-home', 'members', u.uid),
+      { role: 'member', active: true, inviteId: id }));
+    await assertFails(updateDoc(
+      doc(d, 'households', 'new-home', 'invites', id),
+      { status: 'accepted', acceptedByUid: u.uid, acceptedAt: Timestamp.now() }));
+  }
+});
+
+test('legacy items collection: only isFamily 8', async () => {
+  await assertSucceeds(getDoc(doc(db(ORIG), 'items', 'legacy1')));
+  await assertSucceeds(getDoc(doc(db(ADMIN), 'items', 'legacy1')));
+  await assertSucceeds(setDoc(doc(db(ORIG), 'items', 'legacy2'), { text: 'גבינה' }));
+  // New-household members are NOT in isFamily: no legacy access.
+  await assertFails(getDoc(doc(db(DAUGHTER), 'items', 'legacy1')));
+  await assertFails(getDoc(doc(db(HUSBAND), 'items', 'legacy1')));
+  await assertFails(setDoc(doc(db(DAUGHTER), 'items', 'legacy3'), { text: 'x' }));
+  await assertFails(getDoc(doc(db(OUTSIDER), 'items', 'legacy1')));
+});
+
+test('deactivated member loses access; inactive household blocked', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await updateDoc(doc(d, 'households', 'new-home', 'members', HUSBAND.uid),
+      { active: false });
+  });
+  await assertFails(getDoc(
+    doc(db(HUSBAND), 'households', 'new-home', 'items', 'item1')));
+  await env.withSecurityRulesDisabled(async (c) => {
+    await updateDoc(doc(c.firestore({ experimentalForceLongPolling: true }), 'households', 'new-home'),
+      { active: false });
+  });
+  await assertFails(getDoc(
+    doc(db(DAUGHTER), 'households', 'new-home', 'items', 'item1')));
+});
+
+test('membership and invite discovery only for self', async () => {
+  // Daughter discovers exactly her own membership.
+  const mine = await assertSucceeds(getDocs(query(
+    collectionGroup(db(DAUGHTER), 'members'), where('uid', '==', DAUGHTER.uid))));
+  assert.equal(mine.size, 1);
+  assert.equal(mine.docs[0].ref.parent.parent.id, 'new-home');
+  // Cannot discover someone else's memberships, nor list unconstrained.
+  await assertFails(getDocs(query(
+    collectionGroup(db(DAUGHTER), 'members'), where('uid', '==', ORIG.uid))));
+  await assertFails(getDocs(collectionGroup(db(DAUGHTER), 'members')));
+  // Invitee discovers only invites addressed to their own username.
+  const invitee = { uid: 'disc-uid', email: 'husband2@pinhas.shoppinglist' };
+  const invs = await assertSucceeds(getDocs(query(
+    collectionGroup(db(invitee), 'invites'),
+    where('emailLower', '==', invitee.email))));
+  assert.ok(invs.docs.every((d) => d.data().emailLower === invitee.email));
+  await assertFails(getDocs(query(
+    collectionGroup(db(OUTSIDER), 'invites'),
+    where('emailLower', '==', invitee.email))));
+});

@@ -1,0 +1,207 @@
+rules_version = '2';
+// PROTOTYPE ONLY — not published. Do not deploy without isolated emulator
+// tests, backup, rollback plan and Ehud's explicit approval.
+// Design: shopping data is readable/writable ONLY by active members of that
+// household. An admin (admins/{uid}) manages households/members/invites but
+// gets NO read access to lists/items/purchases of a household they are not a
+// member of. New-household members are NOT added to legacy isFamily().
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function emailLower() { return request.auth.token.email.lower(); }
+
+    // Legacy original-household allowlist (transition only; remove after
+    // migration of "משפחת פנחס" into households/{id} is verified).
+    function isFamily() {
+      return signedIn() && emailLower() in [
+        'ehud.pinhas2@gmail.com',
+        'mekirlekir@gmail.com','ehud@pinhas.shoppinglist',
+        'talmor@pinhas.shoppinglist','betzalel@pinhas.shoppinglist',
+        'achiya@pinhas.shoppinglist','ayala@pinhas.shoppinglist',
+        'iska@pinhas.shoppinglist'
+      ];
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+        && request.auth.token.auth_time >=
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.minAuthTime;
+    }
+
+    function householdActive(hid) {
+      return exists(/databases/$(database)/documents/households/$(hid))
+        && get(/databases/$(database)/documents/households/$(hid)).data.active == true;
+    }
+
+    function isMember(hid) {
+      return signedIn() && householdActive(hid)
+        && exists(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function isOwner(hid) {
+      return isMember(hid)
+        && get(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // Admin registry: a user may read only their own admin doc (like pilot).
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false; // managed via Console only
+    }
+
+    // Unique household names: doc id = normalized name. Firestore `create`
+    // fails if the doc already exists, so a duplicate name is blocked when
+    // the client creates household + name-claim in one batch.
+    match /householdNames/{nameKey} {
+      allow get: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['householdId','createdAt'])
+        && request.resource.data.householdId is string
+        && request.resource.data.createdAt == request.time;
+      allow list, update, delete: if false;
+    }
+
+    match /households/{hid} {
+      allow get: if isAdmin() || isMember(hid);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(
+             ['name','nameKey','active','createdByUid','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.active == true
+        && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        // name claim must be created in the same batch
+        && existsAfter(/databases/$(database)/documents/householdNames/$(request.resource.data.nameKey))
+        && getAfter(/databases/$(database)/documents/householdNames/$(request.resource.data.nameKey)).data.householdId == hid;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['name','active'])
+        && request.resource.data.name.size() <= 60;
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow get: if isAdmin() || isMember(hid)
+          || (signedIn() && request.auth.uid == uid);
+        allow list: if isAdmin() || isMember(hid);
+        // Admin adds a pre-created account, OR the invited user creates
+        // their own membership against a valid pending invite.
+        allow create: if isAdmin()
+          || (signedIn() && request.auth.uid == uid
+              && request.resource.data.inviteId is string
+              && exists(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId))
+              && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.status == 'pending'
+              && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.emailLower == emailLower()
+              && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time);
+        allow update: if isAdmin() || isOwner(hid);
+        allow delete: if false; // deactivate via active:false
+      }
+
+      match /invites/{inviteId} {
+        allow get: if isAdmin() || isOwner(hid)
+          || (signedIn() && resource.data.emailLower == emailLower());
+        allow list: if isAdmin() || isOwner(hid);
+        allow create: if isAdmin() || isOwner(hid);
+        // Invitee may only move pending -> accepted for their own invite.
+        allow update: if isAdmin() || isOwner(hid)
+          || (signedIn()
+              && resource.data.emailLower == emailLower()
+              && resource.data.status == 'pending'
+              && resource.data.expiresAt > request.time
+              && request.resource.data.status == 'accepted'
+              && request.resource.data.acceptedByUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['status','acceptedByUid','acceptedAt']));
+        allow delete: if false;
+      }
+
+      // Shopping data: members only. Admin without membership: NO access.
+      match /lists/{listId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40;
+        allow update: if isMember(hid)
+          && request.resource.data.createdByUid == resource.data.createdByUid
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if false; // archive instead
+      }
+
+      match /items/{itemId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.listId is string;
+        allow update: if isMember(hid)
+          && request.resource.data.createdByUid == resource.data.createdByUid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.listId == resource.data.listId;
+        allow delete: if isMember(hid); // trash cleanup inside own household
+      }
+
+      match /purchases/{purchaseId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.byUid == request.auth.uid
+          && request.resource.data.items is list
+          && request.resource.data.count is int;
+        allow update: if false;
+        allow delete: if isMember(hid); // undo-purchase flow
+      }
+    }
+
+    // Per-user index (convenience only; membership docs are the authority).
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow list, delete: if false;
+    }
+
+    // Legacy collections (transition): original household only.
+    match /householdPilotAccess/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+    }
+    match /householdActivity/{id} {
+      allow read, delete: if isFamily();
+      allow create: if isFamily()
+        && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isFamily();
+    }
+    match /items/{id} {
+      allow read, delete: if isFamily();
+      allow create, update: if isFamily()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 200;
+    }
+
+    // Membership / invite discovery for the signed-in user only, via
+    // collectionGroup queries constrained to their own uid / email.
+    // Member docs carry a `uid` field and invite docs an `emailLower`
+    // field for exactly this. This grants no access to other households:
+    // a query without the matching constraint is denied by these rules.
+    match /{path=**}/members/{uid} {
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /{path=**}/invites/{inviteId} {
+      allow list: if signedIn() && resource.data.emailLower == emailLower();
+    }
+
+    // Default deny for everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
