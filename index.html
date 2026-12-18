@@ -192,6 +192,16 @@ dialog{border-radius:17px}
 #adminDetail .lrow{flex-wrap:wrap;gap:8px}
 #adminDetail .lbody{flex:1 1 100%;min-width:0;overflow-wrap:anywhere;direction:ltr;text-align:right;font-size:15px}
 #adminDetail .ibtn{flex:none;padding:8px 14px;font-size:14px}
+
+/* One button look everywhere */
+.btn{font:inherit;font-weight:700;font-size:16px;padding:12px 18px;border:1px solid var(--g);cursor:pointer}
+.btn.ghost{background:#fff;color:var(--g)}
+.ibtn{font:inherit;font-weight:700}
+.dlgrow{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.dlgrow .btn{width:100%;min-height:52px}
+@media (max-width:480px){.dlgrow{grid-auto-flow:row}}
+dialog{width:min(92vw,440px);border:1px solid var(--ln);padding:20px}
+dialog h3{margin:0 0 14px;font-size:20px}
 </style>
 </head>
 <body>
