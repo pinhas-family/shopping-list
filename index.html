@@ -276,7 +276,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
+import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, suggestUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -553,8 +553,14 @@ async function adminHouseholdDetail(hid, name){
       if (i.status === "pending") addRow(i.emailLower + " · הזמנה ממתינה", i.emailLower); });
     // Invite by username (pre-created account; Ehud enters the details).
     const form = document.createElement("div"); form.className = "addrow"; form.style.marginTop = "10px";
+    const firstInp = document.createElement("input"); firstInp.type = "text"; firstInp.dir = "ltr";
+    firstInp.placeholder = "first name (EN)"; firstInp.setAttribute("aria-label", "שם פרטי באנגלית");
+    const familyInp = document.createElement("input"); familyInp.type = "text"; familyInp.dir = "ltr";
+    familyInp.placeholder = "family name (EN)"; familyInp.setAttribute("aria-label", "שם משפחה באנגלית");
     const inp = document.createElement("input"); inp.type = "text"; inp.dir = "ltr";
-    inp.placeholder = "name@pinhas.shoppinglist"; inp.setAttribute("aria-label", "שם כניסה להזמנה");
+    inp.placeholder = "anava.klinger@shoppinglist"; inp.setAttribute("aria-label", "שם כניסה להזמנה");
+    const suggest = () => { const u = suggestUsername(firstInp.value, familyInp.value); if (u) inp.value = u; };
+    firstInp.oninput = suggest; familyInp.oninput = suggest;
     const role = document.createElement("select");
     role.innerHTML = '<option value="member">חבר</option><option value="owner">בעלים</option>';
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn"; btn.textContent = "הזמנה";
@@ -571,7 +577,7 @@ async function adminHouseholdDetail(hid, name){
         adminHouseholdDetail(hid, name);
       } catch { toast("יצירת ההזמנה נכשלה"); btn.disabled = false; }
     };
-    form.append(inp, role, btn); card.append(form);
+    form.append(firstInp, familyInp, inp, role, btn); card.append(form);
     const note = document.createElement("div"); note.className = "sub"; note.style.marginTop = "8px";
     note.textContent = "קישור האיפוס חד־פעמי ומוגבל בזמן. שלח אותו לחבר בוואטסאפ בלבד.";
     card.append(note);

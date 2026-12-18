@@ -105,3 +105,12 @@ export function parseResetParams(urlString) {
 export function canSeeAdminUI(adminDoc) {
   return Boolean(adminDoc && adminDoc.active === true);
 }
+
+// Username format chosen by Ehud: first.family@shoppinglist
+// e.g. anava.klinger@shoppinglist — no other family's name.
+export function suggestUsername(firstNameEn, familyNameEn) {
+  const clean = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const first = clean(firstNameEn), family = clean(familyNameEn);
+  if (!first || !family) return null;
+  return `${first}.${family}@shoppinglist`;
+}
