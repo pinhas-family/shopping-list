@@ -568,7 +568,7 @@ async function adminHouseholdDetail(hid, name){
     };
     const [firstLab, firstInp] = mkField("שם פרטי באנגלית", "anava");
     const [familyLab, familyInp] = mkField("שם משפחה באנגלית", "klinger");
-    const [userLab, inp] = mkField("שם משתמש (נוצר אוטומטית, אפשר לערוך)", "anava.klinger@shoppinglist");
+    const [userLab, inp] = mkField("שם משתמש (נוצר אוטומטית, אפשר לערוך)", "anava@klinger.shoppinglist");
     const row2 = document.createElement("div"); row2.className = "row2";
     row2.append(firstLab, familyLab);
     const suggest = () => { const u = suggestUsername(firstInp.value, familyInp.value); if (u) inp.value = u; };

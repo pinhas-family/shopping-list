@@ -106,10 +106,10 @@ test('index.html gates admin UI and scopes queries by household', async () => {
 
 import { suggestUsername } from '../household-client.js';
 test('suggestUsername uses the member own family', () => {
-  assert.equal(suggestUsername('Anava', 'Klinger'), 'anava.klinger@shoppinglist');
-  assert.equal(suggestUsername('kobi', 'klinger'), 'kobi.klinger@shoppinglist');
+  assert.equal(suggestUsername('Anava', 'Klinger'), 'anava@klinger.shoppinglist');
+  assert.equal(suggestUsername('kobi', 'klinger'), 'kobi@klinger.shoppinglist');
   assert.equal(suggestUsername('', 'klinger'), null);
 });
 test('normalizeUsername accepts first.family@shoppinglist', () => {
-  assert.equal(normalizeUsername(' Anava.Klinger@ShoppingList '), 'anava.klinger@shoppinglist');
+  assert.equal(normalizeUsername(' Anava@Klinger.ShoppingList '), 'anava@klinger.shoppinglist');
 });
