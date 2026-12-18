@@ -1093,6 +1093,17 @@ async function showInstallHelp(){
   body.innerHTML = isIOS
     ? "<div>באייפון:</div><div>1. פתחו את הקישור ב־Safari.</div><div>2. לחצו על כפתור השיתוף (ריבוע עם חץ למעלה).</div><div>3. בחרו ״הוסף למסך הבית״ ואז ״הוסף״.</div><div>האייקון הכחול יופיע במסך הבית כמו אפליקציה רגילה.</div>"
     : "<div>באנדרואיד:</div><div>1. פתחו את הקישור ב־Chrome.</div><div>2. לחצו על שלוש הנקודות למעלה.</div><div>3. בחרו ״התקנת האפליקציה״ או ״הוספה למסך הבית״.</div><div>האייקון הכחול יופיע במסך הבית כמו אפליקציה רגילה.</div>";
+  const vid = document.createElement("video");
+  vid.controls = true; vid.playsInline = true; vid.style.cssText = "width:100%;border-radius:14px";
+  vid.src = "";
+  (async () => {
+    for (let i = 0; i < 4; i++) await new Promise((res, rej) => {
+      const sc = document.createElement("script"); sc.src = "install-video-" + i + ".js";
+      sc.onload = res; sc.onerror = rej; document.head.append(sc);
+    });
+    vid.src = "data:video/mp4;base64," + (window.__installVideoParts || []).join("");
+  })();
+  body.prepend(vid);
   const buttons = [["סגירה", null, "ghost"]];
   if (deferredInstall) buttons.push(["התקנה עכשיו", "install"]);
   const r = await ask("התקנת האפליקציה בטלפון", body, buttons);
