@@ -201,6 +201,7 @@ dialog{border-radius:17px}
     <div class="err" id="loginErr"></div>
     <button class="btn" id="loginBtn" type="button">כניסה</button>
     <button class="link" id="resetBtn" type="button">שכחתי סיסמה</button>
+    <button class="btn ghost" id="installHelpBtn" type="button">התקנת האפליקציה בטלפון</button>
   </section>
 
   <section id="app" hidden>
@@ -237,6 +238,7 @@ dialog{border-radius:17px}
           <button id="finishTrip" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h18l-2 9H5zM7 10l3-6m7 6-3-6m-3 9v3m4-3v3"/></svg>סיום קנייה</button>
           <button id="clearDone" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 3v7m4-7v7"/></svg><span id="clearDoneLabel">ניקוי פריטים שנקנו</span></button>
           <button id="selfPwOpen" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>שינוי הסיסמה שלי</button>
+          <button id="installHelpBtn2" type="button">התקנת האפליקציה בטלפון</button>
           <button id="pilotMenu" type="button" hidden>ניהול משקי בית</button>
         </div>
       </details>
@@ -1080,6 +1082,24 @@ function render(){
 window.addEventListener("online", () => $("offline").style.display = "none");
 window.addEventListener("offline", () => $("offline").style.display = "block");
 if (!navigator.onLine) $("offline").style.display = "block";
+
+// ---- install help (PWA) ----
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferredInstall = e; });
+async function showInstallHelp(){
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const body = document.createElement("div");
+  body.style.cssText = "display:grid;gap:8px;line-height:1.6;font-size:15px";
+  body.innerHTML = isIOS
+    ? "<div>באייפון:</div><div>1. פתחו את הקישור ב־Safari.</div><div>2. לחצו על כפתור השיתוף (ריבוע עם חץ למעלה).</div><div>3. בחרו ״הוסף למסך הבית״ ואז ״הוסף״.</div><div>האייקון הכחול יופיע במסך הבית כמו אפליקציה רגילה.</div>"
+    : "<div>באנדרואיד:</div><div>1. פתחו את הקישור ב־Chrome.</div><div>2. לחצו על שלוש הנקודות למעלה.</div><div>3. בחרו ״התקנת האפליקציה״ או ״הוספה למסך הבית״.</div><div>האייקון הכחול יופיע במסך הבית כמו אפליקציה רגילה.</div>";
+  const buttons = [["סגירה", null, "ghost"]];
+  if (deferredInstall) buttons.push(["התקנה עכשיו", "install"]);
+  const r = await ask("התקנת האפליקציה בטלפון", body, buttons);
+  if (r === "install" && deferredInstall) { deferredInstall.prompt(); deferredInstall = null; }
+}
+$("installHelpBtn").onclick = showInstallHelp;
+$("installHelpBtn2").onclick = showInstallHelp;
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
 </script>
 </body>
