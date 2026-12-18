@@ -170,6 +170,23 @@ body:has(#app:not([hidden])){background:#f3f7fc}
 #selfPwForm .dlgrow{margin-top:12px}#selfPwStatus{min-height:1.35em;margin:8px 0;font-size:14px;color:var(--mu)}
 #selfPwStatus[data-error]{color:var(--rd)}
 #app .shop-menu [hidden]{display:none!important}
+
+/* Unified design across all screens (same as shopping screen) */
+body{background:#f3f7fc}
+h1{font-weight:800}
+.card{border-radius:17px}
+.btn{border-radius:12px;min-height:48px}
+.btn.ghost{min-height:44px;border-radius:11px;background:#fff}
+input[type=text],input[type=email],input[type=password],input[type=date]{background:#f2f7fd;border-radius:12px;min-height:48px}
+select{border-radius:12px;min-height:44px}
+header{padding:8px 0 15px}
+#login,#resetView{box-shadow:0 10px 24px #183b6814}
+#login .btn,#resetView .btn{width:100%}
+.shop-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:14px;background:#fff0df;color:#934015}
+.shop-icon svg{width:23px;height:23px}
+.login-title{display:flex;align-items:center;justify-content:center;gap:9px}
+dialog{border-radius:17px}
+.ibtn{border-radius:10px;min-height:40px;color:var(--g);font-weight:600;background:#e8f1fe;border-color:var(--ln)}
 </style>
 </head>
 <body>
@@ -177,7 +194,7 @@ body:has(#app:not([hidden])){background:#f3f7fc}
   <section id="loading" class="empty">טוען…</section>
 
   <section id="login" class="card" hidden>
-    <h1>🛒 רשימת קניות</h1>
+    <div class="login-title"><span class="shop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18l-2 9H5zM7 10l3-6m7 6-3-6m-3 9v3m4-3v3"/></svg></span><h1>רשימת קניות</h1></div>
     <div class="sub" style="text-align:center">התחברות לבני המשפחה בלבד</div>
     <input id="email" type="email" placeholder="אימייל" autocomplete="username" dir="ltr">
     <input id="pass" type="password" placeholder="סיסמה" autocomplete="current-password" dir="ltr">
