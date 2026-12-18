@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so it opens offline. Data sync is handled by Firestore's own offline cache.
-const CACHE = "famlist-v28-eye2";
+const CACHE = "famlist-v31-pw6";
 const SHELL = ["./", "index.html", "firebase-config.js", "manifest.webmanifest", "pilot.html", "pilot.js", "household-client.js", "reset.html"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

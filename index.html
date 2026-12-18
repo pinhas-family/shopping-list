@@ -204,8 +204,8 @@ dialog{width:min(92vw,440px);border:1px solid var(--ln);padding:20px}
 dialog h3{margin:0 0 14px;font-size:20px}
 
 .pw-wrap{position:relative}
-.pw-wrap input{width:100%;padding-left:52px}
-.pw-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:20px;cursor:pointer;padding:8px;color:var(--mu)}
+.pw-wrap input{width:100%;padding-left:40px}
+.pw-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:15px;cursor:pointer;padding:4px;line-height:1;color:var(--mu)}
 </style>
 </head>
 <body>
@@ -288,7 +288,7 @@ dialog h3{margin:0 0 14px;font-size:20px}
     <h1 style="text-align:center">הגדרת סיסמה חדשה</h1>
     <p class="sub" id="resetAccount" dir="auto" style="text-align:center"></p>
     <div style="display:grid;gap:10px">
-      <input id="resetPw1" type="password" autocomplete="new-password" placeholder="סיסמה חדשה (לפחות 12 תווים)" dir="ltr">
+      <input id="resetPw1" type="password" autocomplete="new-password" placeholder="סיסמה חדשה (לפחות 6 תווים)" dir="ltr">
       <input id="resetPw2" type="password" autocomplete="new-password" placeholder="אימות סיסמה" dir="ltr">
       <div class="err" id="resetMsg" role="status"></div>
       <button class="btn" id="resetSubmit" type="button" disabled>שמירת סיסמה</button>
@@ -312,8 +312,8 @@ dialog h3{margin:0 0 14px;font-size:20px}
 
 <dialog id="selfPwDialog" aria-labelledby="selfPwTitle"><h3 id="selfPwTitle">שינוי הסיסמה שלי</h3><p class="sub" id="selfPwAccount" dir="auto"></p><p class="sub">השינוי הוא לאפליקציית הקניות בלבד. לא צריך קישור במייל.</p>
 <form id="selfPwForm"><label for="pwCurrent">סיסמה נוכחית</label><input id="pwCurrent" type="password" autocomplete="current-password" dir="ltr" required>
-<label for="pwNew">סיסמה חדשה (לפחות 12 תווים)</label><input id="pwNew" type="password" autocomplete="new-password" dir="ltr" minlength="12" maxlength="128" required>
-<label for="pwAgain">אימות סיסמה חדשה</label><input id="pwAgain" type="password" autocomplete="new-password" dir="ltr" minlength="12" maxlength="128" required>
+<label for="pwNew">סיסמה חדשה (לפחות 6 תווים)</label><input id="pwNew" type="password" autocomplete="new-password" dir="ltr" minlength="6" maxlength="128" required>
+<label for="pwAgain">אימות סיסמה חדשה</label><input id="pwAgain" type="password" autocomplete="new-password" dir="ltr" minlength="6" maxlength="128" required>
 <p id="selfPwStatus" role="status" aria-live="polite"></p><div class="dlgrow"><button id="selfPwCancel" class="btn ghost" type="button">ביטול</button><button id="selfPwSave" class="btn" type="submit">שמירת סיסמה חדשה</button></div></form></dialog>
 <script type="module">
 import { FIREBASE_CONFIG } from "./firebase-config.js";
@@ -679,7 +679,7 @@ if (resetParams) {
 }
 $("resetSubmit").onclick = async () => {
   const pw = $("resetPw1").value;
-  if (pw.length < 12) { $("resetMsg").textContent = "הסיסמה קצרה מדי (לפחות 12 תווים)."; return; }
+  if (pw.length < 6) { $("resetMsg").textContent = "הסיסמה קצרה מדי (לפחות 6 תווים)."; return; }
   if (pw !== $("resetPw2").value) { $("resetMsg").textContent = "הסיסמאות אינן זהות."; return; }
   $("resetSubmit").disabled = true;
   try {
@@ -1108,12 +1108,12 @@ document.querySelectorAll('input[type="password"]').forEach(inp => {
   const wrap = document.createElement("div"); wrap.className = "pw-wrap";
   inp.parentNode.insertBefore(wrap, inp); wrap.append(inp);
   const eye = document.createElement("button");
-  eye.type = "button"; eye.className = "pw-eye"; eye.textContent = "👁";
+  eye.type = "button"; eye.className = "pw-eye"; eye.textContent = "🙈";
   eye.setAttribute("aria-label", "הצגת הסיסמה");
   eye.onclick = () => {
     const show = inp.type === "password";
     inp.type = show ? "text" : "password";
-    eye.textContent = show ? "🙈" : "👁";
+    eye.textContent = show ? "👁" : "🙈";
     eye.setAttribute("aria-label", show ? "הסתרת הסיסמה" : "הצגת הסיסמה");
   };
   wrap.append(eye);
