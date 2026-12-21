@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   splitVoiceText, splitTypedText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel,
   mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty,
+  sanitizeLearnedPhrases, learningDelta, mergeLearnedPhrases, MAX_LEARNED_PHRASES,
 } from '../voice-split.js';
 
 const got = (input, options) =>
@@ -157,4 +158,39 @@ test('index.html מחבר הקלדה לפיצול החכם ולמסך האימו
   assert.match(html, /openVoiceVerify\(plan\.items, finish, "בדיקת ההקלדה"\)/);
   assert.match(html, /addItems\(entries, plan\.due, plan\.manualCat, listId\)/);
   assert.match(html, /אפשר בלי פסיקים/);
+});
+
+test('למידה בענן: ניקוי ביטויים ומגבלות', () => {
+  assert.deepEqual(
+    sanitizeLearnedPhrases(['ממרח חרובים', 'ממרח חרובים', '', 'א ב ג ד ה', 'x'.repeat(61), 42, null]),
+    ['ממרח חרובים']);
+  const many = Array.from({length: 600}, (_, i) => 'מוצר' + i);
+  assert.equal(sanitizeLearnedPhrases(many).length, MAX_LEARNED_PHRASES);
+});
+test('למידה בענן: אישור לא־ברור נלמד, פיצול נלמד נשכח', () => {
+  const initial = splitVoiceText('חלב ממרח חרובים ביצים').items;
+  assert.deepEqual(learningDelta(initial, initial, []),
+    { add: ['ממרח חרובים'], remove: [] });
+  const learned = ['ממרח חרובים'];
+  const before = splitVoiceText('חלב ממרח חרובים ביצים', {learnedPhrases: learned}).items;
+  const split = splitVoiceItem(before, 1);
+  assert.deepEqual(learningDelta(before, split, learned),
+    { add: [], remove: ['ממרח חרובים'] });
+});
+test('למידה בענן: מיזוג משתמש נלמד ומיזוג מערך עם תקרה', () => {
+  const initial = splitVoiceText('קינואה אדומה חלב').items;
+  const merged = mergeVoiceItems(initial, 0);
+  const delta = learningDelta(initial, merged, []);
+  assert.ok(delta.add.includes('קינואה אדומה'));
+  assert.deepEqual(mergeLearnedPhrases(['ישן', 'למחיקה'], {add: ['חדש', 'ישן'], remove: ['למחיקה']}),
+    ['ישן', 'חדש']);
+  const full = Array.from({length: 500}, (_, i) => 'מוצר' + i);
+  assert.equal(mergeLearnedPhrases(full, {add: ['עוד אחד'], remove: []}).length, 500);
+});
+test('למידה בענן: ביטוי נלמד מהענן מפצל נכון בדיבור ובהקלדה', () => {
+  const learnedPhrases = ['ממרח חרובים'];
+  assert.deepEqual(got('חלב ממרח חרובים ביצים', {learnedPhrases}),
+    [['חלב',1,false],['ממרח חרובים',1,false],['ביצים',1,false]]);
+  const plan = planTypedAdd('חלב ממרח חרובים ביצים', {learnedPhrases});
+  assert.equal(plan.verify, false);
 });

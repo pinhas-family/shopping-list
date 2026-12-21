@@ -150,6 +150,21 @@ service cloud.firestore {
         allow delete: if isMember(hid); // trash cleanup inside own household
       }
 
+      // Voice-dictation learning: members of THIS household only.
+      // An admin who is not a member gets NO access, same as shopping data.
+      match /settings/{docId} {
+        allow read: if docId == 'voiceLearning' && isMember(hid);
+        allow create, update: if docId == 'voiceLearning' && isMember(hid)
+          && request.resource.data.keys().hasOnly(
+               ['phrases','version','updatedByUid','updatedAt'])
+          && request.resource.data.phrases is list
+          && request.resource.data.phrases.size() <= 500
+          && request.resource.data.version == 1
+          && request.resource.data.updatedByUid == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
       match /purchases/{purchaseId} {
         allow read: if isMember(hid);
         allow create: if isMember(hid)
