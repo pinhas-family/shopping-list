@@ -103,3 +103,13 @@ test('index.html gates admin UI and scopes queries by household', async () => {
   // No attribution backfill to Ehud on load.
   assert.doesNotMatch(html, /metaBackfilled: true \}\)\.catch/);
 });
+
+import { suggestUsername } from '../household-client.js';
+test('suggestUsername uses the member own family', () => {
+  assert.equal(suggestUsername('Anava', 'Klinger'), 'anava@klinger.shoppinglist');
+  assert.equal(suggestUsername('kobi', 'klinger'), 'kobi@klinger.shoppinglist');
+  assert.equal(suggestUsername('', 'klinger'), null);
+});
+test('normalizeUsername accepts first.family@shoppinglist', () => {
+  assert.equal(normalizeUsername(' Anava@Klinger.ShoppingList '), 'anava@klinger.shoppinglist');
+});

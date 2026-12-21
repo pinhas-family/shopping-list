@@ -43,7 +43,7 @@ export function householdNameKey(name) {
 // Username for a new-household member: non-real email-style login.
 export function normalizeUsername(input) {
   const email = String(input || '').trim().toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return null;
+  if (!/^[^@\s]+@[^@\s]+$/.test(email)) return null;
   return email;
 }
 
@@ -104,4 +104,13 @@ export function parseResetParams(urlString) {
 // Worker enforce admin-only server-side regardless.
 export function canSeeAdminUI(adminDoc) {
   return Boolean(adminDoc && adminDoc.active === true);
+}
+
+// Username format chosen by Ehud: first@family.shoppinglist
+// e.g. anava@klinger.shoppinglist — no other family's name.
+export function suggestUsername(firstNameEn, familyNameEn) {
+  const clean = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+  const first = clean(firstNameEn), family = clean(familyNameEn);
+  if (!first || !family) return null;
+  return `${first}@${family}.shoppinglist`;
 }

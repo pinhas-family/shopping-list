@@ -171,3 +171,21 @@ test('firestore.rules static invariants', () => {
     assert.doesNotMatch(src, /BEGIN PRIVATE KEY|service_account.*private_key\s*:/);
   }
 });
+
+import { createUserAccount } from '../worker/reset-link-worker.js';
+test('createUserAccount posts random temp password, handles exists', async () => {
+  let seen;
+  const ok = await createUserAccount('anava.klinger@shoppinglist', env, {
+    accessToken: 'tok',
+    fetch: async (url, opts) => { seen = { url, body: JSON.parse(opts.body) };
+      return { ok: true, status: 200, json: async () => ({ localId: 'uid1' }) }; },
+  });
+  assert.equal(ok.created, true); assert.equal(ok.uid, 'uid1');
+  assert.equal(seen.body.email, 'anava.klinger@shoppinglist');
+  assert.ok(seen.body.password.length >= 24);
+  const exists = await createUserAccount('anava.klinger@shoppinglist', env, {
+    accessToken: 'tok',
+    fetch: async () => ({ ok: false, status: 409, json: async () => ({}) }),
+  });
+  assert.equal(exists.exists, true);
+});

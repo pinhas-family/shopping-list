@@ -5,17 +5,33 @@
      password with confirmPasswordReset. No email inbox is involved. -->
 <html lang="he" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>איפוס סיסמה</title></head>
+<title>איפוס סיסמה</title><style>
+:root{--g:#1f6fd0;--ln:#d4e1f0;--mu:#45576f}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f7fc;color:#152820;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:24px 16px}
+main{max-width:420px;margin:8vh auto;background:#fff;border:1px solid var(--ln);border-radius:17px;padding:24px;box-shadow:0 10px 24px #183b6814;display:grid;gap:14px}
+h1{margin:0;text-align:center;font-size:26px;font-weight:800}
+#account{text-align:center;color:var(--mu);margin:0;direction:ltr}
+label{display:grid;gap:6px;font-weight:600}
+input{background:#f2f7fd;border:1px solid var(--ln);border-radius:12px;min-height:52px;padding:12px 14px;font:inherit;direction:ltr}
+button{background:var(--g);color:#fff;border:1px solid var(--g);border-radius:12px;min-height:52px;padding:12px 18px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;width:100%}
+button:disabled{opacity:.55}
+#msg{color:#b42318;min-height:1.4em;margin:0;text-align:center}
+p:last-child{text-align:center;margin:0}
+a{color:var(--g);font-weight:700;text-decoration:none}
+.pw-wrap{position:relative}.pw-wrap input{width:100%;padding-left:40px}.pw-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:15px;cursor:pointer;padding:4px;line-height:1;width:auto;min-height:0}</style><script>if(location.hostname==="pinhas-family.github.io"){location.replace("https://pinhas-shopping.pages.dev/"+location.search+location.hash);}</script></head>
 <body>
+<main>
 <h1>הגדרת סיסמה חדשה</h1>
 <p id="account"></p>
-<label>סיסמה חדשה (לפחות 12 תווים)
+<label>סיסמה חדשה (לפחות 6 תווים)
   <input id="pw1" type="password" autocomplete="new-password"></label>
 <label>אימות סיסמה
   <input id="pw2" type="password" autocomplete="new-password"></label>
 <button id="submit" type="button" disabled>שמור סיסמה</button>
 <p id="msg" role="status">בודק את הקישור…</p>
 <p><a href="./index.html">חזרה לאפליקציה</a></p>
+</main>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
@@ -24,6 +40,16 @@ import { getAuth, verifyPasswordResetCode, confirmPasswordReset }
 import { FIREBASE_CONFIG } from './firebase-config.js';
 
 const $ = (id) => document.getElementById(id);
+document.querySelectorAll('input[type="password"]').forEach(inp => {
+  const wrap = document.createElement("div"); wrap.className = "pw-wrap";
+  inp.parentNode.insertBefore(wrap, inp); wrap.append(inp);
+  const eye = document.createElement("button");
+  eye.type = "button"; eye.className = "pw-eye"; eye.textContent = "🙈";
+  eye.setAttribute("aria-label", "הצגת הסיסמה");
+  eye.onclick = () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; eye.textContent = show ? "👁" : "🙈"; };
+  wrap.append(eye);
+});
+
 const params = new URLSearchParams(location.search);
 const mode = params.get('mode');
 const oobCode = params.get('oobCode');
@@ -46,7 +72,7 @@ if (mode !== 'resetPassword' || !oobCode) {
 
 $('submit').onclick = async () => {
   const pw = $('pw1').value;
-  if (pw.length < 12) { $('msg').textContent = 'הסיסמה קצרה מדי (לפחות 12 תווים).'; return; }
+  if (pw.length < 6) { $('msg').textContent = 'הסיסמה קצרה מדי (לפחות 6 תווים).'; return; }
   if (pw !== $('pw2').value) { $('msg').textContent = 'הסיסמאות אינן זהות.'; return; }
   $('submit').disabled = true;
   try {

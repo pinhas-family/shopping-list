@@ -241,6 +241,37 @@ test('legacy items collection: only isFamily 8', async () => {
   await assertFails(getDoc(doc(db(OUTSIDER), 'items', 'legacy1')));
 });
 
+
+test('voice learning: member reads/writes own household only', async () => {
+  const ref = (u, hid) => doc(db(u), 'households', hid, 'settings', 'voiceLearning');
+  const data = (u, phrases) => ({ phrases, version: 1, updatedByUid: u.uid, updatedAt: serverTimestamp() });
+  await assertSucceeds(setDoc(ref(DAUGHTER, 'new-home'), data(DAUGHTER, ['ממרח חרובים'])));
+  const snap = await assertSucceeds(getDoc(ref(HUSBAND, 'new-home')));
+  assert.deepEqual(snap.data().phrases, ['ממרח חרובים']);
+  await assertSucceeds(setDoc(ref(HUSBAND, 'new-home'), data(HUSBAND, ['ממרח חרובים', 'טופו מעושן'])));
+  // Other household member, outsider, signed-out: no access.
+  await assertFails(getDoc(ref(ORIG, 'new-home')));
+  await assertFails(setDoc(ref(ORIG, 'new-home'), data(ORIG, ['רע'])));
+  await assertFails(getDoc(ref(OUTSIDER, 'new-home')));
+  await assertFails(getDoc(ref(null, 'new-home')));
+  // Admin who is NOT a member of new-home: no read, no write.
+  await assertFails(getDoc(ref(ADMIN, 'new-home')));
+  await assertFails(setDoc(ref(ADMIN, 'new-home'), data(ADMIN, ['רע'])));
+  // Admin IS a member of pinhas: allowed there.
+  await assertSucceeds(setDoc(ref(ADMIN, 'pinhas'), data(ADMIN, ['ממרח חרובים'])));
+});
+test('voice learning: invalid shape, over-500, wrong uid, delete blocked', async () => {
+  const ref = doc(db(DAUGHTER), 'households', 'new-home', 'settings', 'voiceLearning');
+  const base = { phrases: ['א'], version: 1, updatedByUid: DAUGHTER.uid, updatedAt: serverTimestamp() };
+  await assertFails(setDoc(ref, { ...base, phrases: Array.from({length: 501}, (_, i) => 'מ' + i) }));
+  await assertFails(setDoc(ref, { ...base, extra: true }));
+  await assertFails(setDoc(ref, { ...base, version: 2 }));
+  await assertFails(setDoc(ref, { ...base, updatedByUid: HUSBAND.uid }));
+  await assertFails(setDoc(ref, { ...base, phrases: 'לא מערך' }));
+  await assertFails(deleteDoc(ref));
+  await assertFails(getDoc(doc(db(DAUGHTER), 'households', 'new-home', 'settings', 'otherDoc')));
+});
+
 test('deactivated member loses access; inactive household blocked', async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const d = c.firestore({ experimentalForceLongPolling: true });
