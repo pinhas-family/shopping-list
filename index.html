@@ -206,6 +206,19 @@ dialog h3{margin:0 0 14px;font-size:20px}
 .pw-wrap{position:relative}
 .pw-wrap input{width:100%;padding-left:40px}
 .pw-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;font-size:15px;cursor:pointer;padding:4px;line-height:1;color:var(--mu)}
+
+/* Voice dictation verification + quantity badge (blue, large text) */
+.qtybadge{display:inline-block;background:#e8f1fe;color:var(--g);border:1px solid var(--ln);border-radius:999px;padding:0 9px;margin-inline-start:8px;font-size:15px;font-weight:800;vertical-align:middle}
+#voiceDlg{width:min(94vw,480px)}
+#voiceDlg .vsub{color:var(--mu);font-size:16px;line-height:1.5;margin:0 0 12px}
+#voiceChips{display:flex;flex-wrap:wrap;gap:10px}
+.vchip{background:#e8f1fc;border:2px solid var(--g);border-radius:16px;padding:10px 12px;font-size:20px;font-weight:700;max-width:100%}
+.vchip.unclear{background:#fff3c4;border-color:#d9a400}
+.vchip .vwarn{display:block;font-size:14px;font-weight:700;color:#8a6500;margin-top:2px}
+.vchip .vtools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.vchip .vtools button{min-height:40px;font-size:14px;font-weight:700;padding:4px 10px;border-radius:10px;background:#fff;color:var(--g);border:1.5px solid var(--g);cursor:pointer}
+.vchip .vtools button:disabled{opacity:.35;cursor:default}
+#voiceStatus{font-size:16px;color:var(--mu);margin:12px 0 0;min-height:22px}
 </style>
 <script>if(location.hostname==="pinhas-family.github.io"){location.replace("https://pinhas-shopping.pages.dev/"+location.search+location.hash);}</script></head>
 <body>
@@ -310,6 +323,11 @@ dialog h3{margin:0 0 14px;font-size:20px}
 <div class="toast" id="toast"></div>
 <dialog id="dlg"><h3 id="dlgT"></h3><div id="dlgB"></div><div class="dlgrow" id="dlgBtns"></div></dialog>
 
+<dialog id="voiceDlg" aria-labelledby="voiceTitle"><h3 id="voiceTitle">בדיקת ההכתבה</h3>
+<p class="vsub">פריטים בצהוב לא ברורים — מוצר אחד או כמה? אפשר למזג, לפצל, למחוק או לשנות כמות, ואז להוסיף הכול.</p>
+<div id="voiceChips"></div><p id="voiceStatus" role="status" aria-live="polite"></p>
+<div class="dlgrow"><button id="voiceCancel" class="btn ghost" type="button">ביטול</button><button id="voiceAdd" class="btn" type="button">הוסף הכול</button></div></dialog>
+
 <dialog id="selfPwDialog" aria-labelledby="selfPwTitle"><h3 id="selfPwTitle">שינוי הסיסמה שלי</h3><p class="sub" id="selfPwAccount" dir="auto"></p><p class="sub">השינוי הוא לאפליקציית הקניות בלבד. לא צריך קישור במייל.</p>
 <form id="selfPwForm"><label for="pwCurrent">סיסמה נוכחית</label><input id="pwCurrent" type="password" autocomplete="current-password" dir="ltr" required>
 <label for="pwNew">סיסמה חדשה (לפחות 6 תווים)</label><input id="pwNew" type="password" autocomplete="new-password" dir="ltr" minlength="6" maxlength="128" required>
@@ -321,6 +339,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
+import { splitVoiceText, shouldVerifyVoiceItems, qtyLabel, mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty } from "./voice-split.js";
 import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, suggestUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
@@ -661,7 +680,7 @@ async function generateResetLink(email, btn){
     if (r === "whatsapp") {
       const text = "היי, פתחתי לך חשבון באפליקציית רשימת הקניות.\nשם משתמש: " + email +
         "\nלהגדרת סיסמה אישית פתחי את הקישור (חד־פעמי):\n" + link +
-        "\nאחרי הגדרת הסיסמה נכנסים כאן: https://pinhas-family.github.io/shopping-list/";
+        "\nאחרי הגדרת הסיסמה נכנסים כאן: https://pinhas-shopping.pages.dev/";
       window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
     }
   } catch (e) { toast(resetLinkErrorMessage(e.status || 0)); }
@@ -758,10 +777,16 @@ $("newText").addEventListener("paste", e => {
   field.setRangeText(text.replace(/[\r\n\u2028\u2029]+/gu, ", "), field.selectionStart, field.selectionEnd, "end");
   field.dispatchEvent(new Event("input", {bubbles: true}));
 });
-function addItems(names, due, manualCat, listId = curList){
+function addItems(entries, due, manualCat, listId = curList){
   if (!auth.currentUser || isArch(listId)) return Promise.reject(new Error("List unavailable"));
   const batch = writeBatch(db), email = auth.currentUser.email;
-  names.forEach(text => batch.set(doc(itemsCol()), { text, done: false, due: due || "", cat: manualCat || guessCat(text) || "אחר", listId, createdBy: email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }));
+  entries.forEach(entry => {
+    const text = typeof entry === "string" ? entry : entry.text;
+    const qty = typeof entry === "string" ? 1 : entry.qty;
+    const data = { text, done: false, due: due || "", cat: manualCat || guessCat(text) || "אחר", listId, createdBy: email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() };
+    if (typeof qty === "number" && qty > 0 && qty !== 1) data.qty = qty;
+    batch.set(doc(itemsCol()), data);
+  });
   return batch.commit();
 }
 const MAX_ADD = 100;
@@ -773,9 +798,51 @@ $("addForm").addEventListener("submit", e => {
   const due = $("newDue").value || "";
   const cat = catManual ? $("newCat").value : null; catManual = false; $("newCat").value = "אחר";
   $("newText").value = ""; $("newDue").value = "";
-  addItems(names, due, cat).then(() => { if (names.length > 1) toast(`נוספו ${names.length} פריטים`); }).catch(() => toast("ההוספה נכשלה"));
+  addItems(names.map(text => ({ text, qty: 1 })), due, cat).then(() => { if (names.length > 1) toast(`נוספו ${names.length} פריטים`); }).catch(() => toast("ההוספה נכשלה"));
   $("newText").focus();
 });
+
+// Voice verification dialog: shown only when a dictated item is unclear
+// (or the split is unusually large). Cancel adds nothing.
+let voiceState = null;
+function renderVoiceChips(){
+  const box = $("voiceChips"); box.textContent = "";
+  voiceState.items.forEach((item, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "vchip" + (item.unclear ? " unclear" : "");
+    const title = document.createElement("span"); title.textContent = item.text;
+    if (qtyLabel(item.qty)) { const q = document.createElement("span"); q.className = "qtybadge"; q.textContent = qtyLabel(item.qty); title.append(q); }
+    chip.append(title);
+    if (item.unclear) { const w = document.createElement("span"); w.className = "vwarn"; w.textContent = "לא ברור — מוצר אחד או כמה?"; chip.append(w); }
+    const tools = document.createElement("div"); tools.className = "vtools";
+    const mk = (label, fn, disabled) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.disabled = !!disabled; b.onclick = () => { voiceState.items = fn(voiceState.items, idx); renderVoiceChips(); }; return b; };
+    tools.append(
+      mk("מזג עם הבא", mergeVoiceItems, idx >= voiceState.items.length - 1),
+      mk("פצל למילים", splitVoiceItem, !item.text.includes(" ")),
+      mk("כמות +", (items, i) => setVoiceQty(items, i, (items[i].qty || 1) + 1)),
+      mk("כמות −", (items, i) => setVoiceQty(items, i, Math.max(0.5, (items[i].qty || 1) - 1))),
+      mk("מחק", removeVoiceItem),
+    );
+    chip.append(tools); box.append(chip);
+  });
+  const unclear = voiceState.items.filter(i => i.unclear).length;
+  $("voiceStatus").textContent = voiceState.items.length
+    ? voiceState.items.length + " פריטים" + (unclear ? ", מתוכם " + unclear + " לא ברורים (צהוב)." : ", הכול ברור.")
+    : "אין פריטים להוספה.";
+  $("voiceAdd").disabled = !voiceState.items.length;
+}
+function openVoiceVerify(items, finish){
+  voiceState = { items: items.map(i => ({ ...i })), finish };
+  renderVoiceChips();
+  $("voiceDlg").showModal();
+}
+$("voiceCancel").onclick = () => { voiceState = null; $("voiceDlg").close(); };
+$("voiceDlg").addEventListener("cancel", () => { voiceState = null; });
+$("voiceAdd").onclick = () => {
+  if (!voiceState || !voiceState.items.length) return;
+  const { items, finish } = voiceState; voiceState = null;
+  $("voiceDlg").close(); finish(items);
+};
 
 // Hebrew browser dictation. Only finalized recognition results can add an item.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -786,7 +853,7 @@ if (SR) {
   let current = null;
   mic.onclick = () => {
     if (current) { try { current.rec.stop(); } catch {} return; }
-    const listId = curList, uid = auth.currentUser?.uid;
+    const listId = curList, uid = auth.currentUser?.uid, hid = householdId, startMode = mode;
     if (!uid || isArch(listId)) return;
     const rec = new SR(); rec.lang = "he-IL"; rec.interimResults = false; rec.continuous = false;
     const session = {rec, text: "", failed: false}; current = session;
@@ -799,11 +866,15 @@ if (SR) {
       if (current !== session) return;
       reset();
       if (session.failed || !session.text || auth.currentUser?.uid !== uid) return;
-      if (curList !== listId || isArch(listId)) { toast("הרשימה השתנתה. נסו שוב ברשימה הרצויה."); return; }
-      const names = itemNames(session.text);
-      if (!names.length) return;
-      if (names.length > MAX_ADD) return toast("אפשר להוסיף עד 100 פריטים בכל פעם");
-      addItems(names, "", null, listId).then(() => toast(names.length === 1 ? "נוסף: " + names[0] : `נוספו ${names.length} פריטים`)).catch(() => toast("ההוספה נכשלה"));
+      if (curList !== listId || householdId !== hid || mode !== startMode || isArch(listId)) { toast("הרשימה השתנתה. נסו שוב ברשימה הרצויה."); return; }
+      const { items: voiceItems } = splitVoiceText(session.text);
+      if (!voiceItems.length) return;
+      if (voiceItems.length > MAX_ADD) return toast("אפשר להוסיף עד 100 פריטים בכל פעם");
+      const finish = entries => addItems(entries, "", null, listId)
+        .then(() => toast(entries.length === 1 ? "נוסף: " + entries[0].text + (qtyLabel(entries[0].qty) ? " " + qtyLabel(entries[0].qty) : "") : `נוספו ${entries.length} פריטים`))
+        .catch(() => toast("ההוספה נכשלה"));
+      if (shouldVerifyVoiceItems(voiceItems)) openVoiceVerify(voiceItems, finish);
+      else finish(voiceItems);
     };
     try { rec.start(); } catch { reset(); toast(fallback); }
   };
@@ -896,7 +967,7 @@ async function copyTrip(p, button){
     const ok = await ask("להעתיק את הפריטים לרשימה?", null, [["ביטול", null, "ghost"], ["העתקה", true]]);
     if (!ok || isArch(listId) || !auth.currentUser) return;
     const b = writeBatch(db);
-    (p.items || []).forEach(it => b.set(doc(itemsCol()), { text: it.text, done: false, due: "", cat: catOf(it), listId, createdBy: auth.currentUser.email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }));
+    (p.items || []).forEach(it => { const data = { text: it.text, done: false, due: "", cat: catOf(it), listId, createdBy: auth.currentUser.email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() }; if (typeof it.qty === "number" && it.qty > 0 && it.qty !== 1) data.qty = it.qty; b.set(doc(itemsCol()), data); });
     await b.commit(); toast("הפריטים נוספו לרשימה. הקנייה נשארה בהיסטוריה.");
   } catch { toast("ההעתקה נכשלה"); }
   finally { button.disabled = false; }
@@ -992,6 +1063,7 @@ function row(i){
   chk.onclick = () => updateDoc(itemRef(i.id), { done: !i.done, doneBy: auth.currentUser.email }).catch(() => toast("העדכון נכשל"));
   const body = document.createElement("div"); body.className = "body";
   const t = document.createElement("div"); t.className = "txt"; t.textContent = i.text;
+  if (qtyLabel(i.qty)) { const q = document.createElement("span"); q.className = "qtybadge"; q.textContent = qtyLabel(i.qty); t.append(q); }
   const meta = document.createElement("div"); meta.className = "meta";
   const due = document.createElement("label"); due.className = "due";
   const t0 = today();
@@ -1031,7 +1103,7 @@ function section(title, list){
 
 function trashRow(i){
   const li = document.createElement("li"); li.className = "item gone";
-  const t = document.createElement("div"); t.className = "body txt"; t.textContent = i.text;
+  const t = document.createElement("div"); t.className = "body txt"; t.textContent = i.text + (qtyLabel(i.qty) ? " " + qtyLabel(i.qty) : "");
   const b = document.createElement("button"); b.type = "button"; b.className = "rs"; b.textContent = "שחזר"; b.onclick = () => restore([i]);
   li.append(t, b); return li;
 }
@@ -1079,7 +1151,7 @@ function render(){
       t.textContent = `${fmtTs(p.createdAt)} · ${n === 1 ? "פריט אחד" : n + " פריטים"}`;
       body.append(t);
       if (p.by) { const s = document.createElement("div"); s.className = "psub"; s.textContent = shortName(p.by); body.append(s); }
-      const pl = document.createElement("div"); pl.className = "pitems"; pl.textContent = (p.items || []).map(it => it.text).join(", "); body.append(pl);
+      const pl = document.createElement("div"); pl.className = "pitems"; pl.textContent = (p.items || []).map(it => it.text + (qtyLabel(it.qty) ? " " + qtyLabel(it.qty) : "")).join(", "); body.append(pl);
       const b = document.createElement("button"); b.type = "button"; b.className = "rs"; b.textContent = "העתק לרשימה"; b.hidden = arch; b.onclick = () => copyTrip(p, b);
       li.append(body, b); ul.append(li);
     });

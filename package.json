@@ -2,7 +2,7 @@
   "name": "shopping-list-prototype",
   "private": true,
   "scripts": {
-    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs",
+    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-shopping-list \"node --test tests/rules.emulator.test.mjs tests/migration.emulator.test.mjs\""
   },
   "type": "module",
