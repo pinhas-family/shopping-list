@@ -180,11 +180,15 @@
           text += " " + words[next];
           next += 1;
         }
-        // כמות אחרי מוצר: "חלב 2"
+        // כמות אחרי מוצר: "חלב 2", כולל יחידה אחרי הכמות: "חלב 1.5 ליטר"
         let qty = pendingQty;
         if (qty == null && next < words.length && /^\d+(\.\d+)?$/.test(words[next])) {
           qty = Number(words[next]);
           next += 1;
+          if (next < words.length && UNIT_WORDS.has(words[next]) && !matchAt(words, next, learned)) {
+            text += " " + words[next];
+            next += 1;
+          }
         }
         items.push({ text, qty: qty == null ? 1 : qty, unclear: false, source: m.source });
         pendingQty = null;
@@ -226,6 +230,50 @@
     return { items, unclearCount: items.filter((it) => it.unclear).length };
   }
 
+  /*
+   * splitTypedText(text, options) — הקלדה ידנית.
+   * בלי פסיקים: אותו פיצול חכם כמו בדיבור.
+   * עם פסיקים/נקודות מפורשים: שומרים על התנהגות ההקלדה הקיימת.
+   * קטע מופרד בפסיק שהוא כולו לא מוכר נחשב פריט אחד שהמשתמש הפריד
+   * בעצמו, ולכן לא שואלים עליו. קטע מעורב (מוכר + לא מוכר) עדיין
+   * מסומן לאימות, כי הגבול בתוכו לא ברור.
+   * הדבקה מרובת שורות מומרת לפסיקים בטופס לפני הקריאה לכאן.
+   */
+  function splitTypedText(text, options) {
+    const raw = String(text || "");
+    const hasExplicitSeparator = /[.,،，;؛•·。…\r\n\u2028\u2029]/u.test(
+      raw.replace(/\d[.,،，](?=\d)/gu, ""));
+    const segments = (raw.match(/(?:\d[.,،，](?=\d)|[^.,،，;؛•·。…\r\n\u2028\u2029])+/gu) || [])
+      .map((part) => part.trim()).filter(Boolean);
+    const items = [];
+    for (const segment of segments) {
+      const parsed = splitVoiceText(segment, options).items;
+      if (hasExplicitSeparator && parsed.length === 1 && parsed[0].unclear) {
+        items.push({ ...parsed[0], unclear: false, source: "typed" });
+      } else {
+        items.push(...parsed);
+      }
+    }
+    return { items, unclearCount: items.filter((it) => it.unclear).length };
+  }
+
+  /*
+   * planTypedAdd(text, {due, manualCat, learnedPhrases})
+   * תוכנית הוספה מהקלדה: הפריטים, האם צריך מסך אימות, ותאריך היעד
+   * והקטגוריה הידנית מהטופס, שנשמרים עד לאישור במסך האימות.
+   */
+  function planTypedAdd(text, options) {
+    const opts = options || {};
+    const { items, unclearCount } = splitTypedText(text, opts);
+    return {
+      items,
+      unclearCount,
+      verify: shouldVerifyVoiceItems(items),
+      due: opts.due || "",
+      manualCat: opts.manualCat || null,
+    };
+  }
+
   // מסך אימות מופיע רק כשיש פריט לא ברור, או פיצול חריג (>20 פריטים).
   function shouldVerifyVoiceItems(items) {
     return items.length > 20 || items.some((it) => it.unclear);
@@ -264,7 +312,7 @@
   }
 
 export {
-  splitVoiceText, shouldVerifyVoiceItems, qtyLabel,
+  splitVoiceText, splitTypedText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel,
   mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty,
   DICTIONARY, normalize,
 };

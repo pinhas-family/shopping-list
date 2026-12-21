@@ -252,7 +252,7 @@ dialog h3{margin:0 0 14px;font-size:20px}
     </div>
     <div class="arch" id="archBanner" hidden><span>הרשימה הזו בארכיון</span><span class="sp"></span><button class="rs" id="unarchive" type="button">החזר לפעילה</button></div>
     <form class="add card" id="addForm">
-      <input id="newText" type="text" placeholder="למשל: חלב, גבינה לבנה, שמפו" aria-label="פריטים לקנייה, מופרדים בפסיקים או בנקודות" autocomplete="off" enterkeyhint="done">
+      <input id="newText" type="text" placeholder="למשל: חלב גבינה לבנה שמפו" aria-label="פריטים לקנייה, אפשר בלי פסיקים" autocomplete="off" enterkeyhint="done">
       <button class="mic" id="micBtn" type="button" aria-label="הוספה בדיבור" hidden></button>
       <button class="btn" type="submit">הוספה</button>
       <details class="add-options">
@@ -339,7 +339,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-import { splitVoiceText, shouldVerifyVoiceItems, qtyLabel, mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty } from "./voice-split.js";
+import { splitVoiceText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel, mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty } from "./voice-split.js";
 import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, suggestUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
@@ -790,16 +790,32 @@ function addItems(entries, due, manualCat, listId = curList){
   return batch.commit();
 }
 const MAX_ADD = 100;
+// Typed add uses the same smart split as dictation: no commas needed.
+// All-known items are added immediately; unclear items open the same
+// verification dialog first. Cancel keeps the typed text, due date and
+// manual category untouched. Explicit commas keep working as before.
 $("addForm").addEventListener("submit", e => {
   e.preventDefault();
-  const names = itemNames($("newText").value);
-  if (!names.length) return;
-  if (names.length > MAX_ADD) return toast("אפשר להוסיף עד 100 פריטים בכל פעם");
-  const due = $("newDue").value || "";
-  const cat = catManual ? $("newCat").value : null; catManual = false; $("newCat").value = "אחר";
-  $("newText").value = ""; $("newDue").value = "";
-  addItems(names.map(text => ({ text, qty: 1 })), due, cat).then(() => { if (names.length > 1) toast(`נוספו ${names.length} פריטים`); }).catch(() => toast("ההוספה נכשלה"));
-  $("newText").focus();
+  const plan = planTypedAdd($("newText").value, {
+    due: $("newDue").value || "",
+    manualCat: catManual ? $("newCat").value : null,
+  });
+  if (!plan.items.length) return;
+  if (plan.items.length > MAX_ADD) return toast("אפשר להוסיף עד 100 פריטים בכל פעם");
+  const listId = curList, uid = auth.currentUser?.uid, hid = householdId, startMode = mode;
+  const finish = entries => {
+    if (auth.currentUser?.uid !== uid || curList !== listId || householdId !== hid || mode !== startMode || isArch(listId)) {
+      return toast("הרשימה השתנתה. נסו שוב ברשימה הרצויה.");
+    }
+    catManual = false; $("newCat").value = "אחר";
+    $("newText").value = ""; $("newDue").value = "";
+    addItems(entries, plan.due, plan.manualCat, listId)
+      .then(() => { if (entries.length > 1) toast(`נוספו ${entries.length} פריטים`); })
+      .catch(() => toast("ההוספה נכשלה"));
+    $("newText").focus();
+  };
+  if (plan.verify) openVoiceVerify(plan.items, finish, "בדיקת ההקלדה");
+  else finish(plan.items);
 });
 
 // Voice verification dialog: shown only when a dictated item is unclear
@@ -831,8 +847,9 @@ function renderVoiceChips(){
     : "אין פריטים להוספה.";
   $("voiceAdd").disabled = !voiceState.items.length;
 }
-function openVoiceVerify(items, finish){
+function openVoiceVerify(items, finish, title){
   voiceState = { items: items.map(i => ({ ...i })), finish };
+  $("voiceTitle").textContent = title || "בדיקת ההכתבה";
   renderVoiceChips();
   $("voiceDlg").showModal();
 }

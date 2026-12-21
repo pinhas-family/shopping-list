@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  splitVoiceText, shouldVerifyVoiceItems, qtyLabel,
+  splitVoiceText, splitTypedText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel,
   mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty,
 } from '../voice-split.js';
 
@@ -102,4 +102,59 @@ test('מיזוג, פיצול, מחיקה ושינוי כמות בצ׳יפים', 
   assert.equal(items[0].qty, 3);
   assert.equal(setVoiceQty(items, 0, 5000)[0].qty, 999);
   assert.equal(setVoiceQty(items, 0, 0)[0].qty, 0.5);
+});
+
+// --- Typed add: same smart split, commas optional ---
+const typed = (input, options) =>
+  splitTypedText(input, options).items.map((it) => [it.text, it.qty, it.unclear]);
+
+test('הקלדה בלי פסיקים מתפצלת חכם בלי אימות', () => {
+  assert.deepEqual(typed('חלב גבינה לבנה ביצים שמן זית'),
+    [['חלב', 1, false], ['גבינה לבנה', 1, false], ['ביצים', 1, false], ['שמן זית', 1, false]]);
+  assert.equal(planTypedAdd('חלב גבינה לבנה ביצים שמן זית').verify, false);
+});
+test('הקלדה עם פסיקים ממשיכה לעבוד כמו היום', () => {
+  assert.deepEqual(typed('חלב, גבינה לבנה, שמפו'),
+    [['חלב', 1, false], ['גבינה לבנה', 1, false], ['שמפו', 1, false]]);
+  // Explicitly separated unknown items are the user's own split: no dialog.
+  assert.deepEqual(typed('מתנה לאמא, כרטיס ברכה'),
+    [['מתנה לאמא', 1, false], ['כרטיס ברכה', 1, false]]);
+  assert.equal(planTypedAdd('מתנה לאמא, כרטיס ברכה').verify, false);
+});
+test('הקלדה לא ברורה בלי פסיקים דורשת אימות', () => {
+  assert.deepEqual(typed('חלב טופו מעושן ביצים'),
+    [['חלב', 1, false], ['טופו מעושן', 1, true], ['ביצים', 1, false]]);
+  assert.equal(planTypedAdd('חלב טופו מעושן ביצים').verify, true);
+  // Mixed known+unknown inside one comma segment is still ambiguous.
+  assert.equal(planTypedAdd('חלב טופו מעושן, ביצים').verify, true);
+});
+test('הקלדה עם כמות במילים ובספרות', () => {
+  assert.deepEqual(typed('שני חלב שלוש ביצים'),
+    [['חלב', 2, false], ['ביצים', 3, false]]);
+  assert.deepEqual(typed('2 חלב, 3 ביצים'),
+    [['חלב', 2, false], ['ביצים', 3, false]]);
+  assert.deepEqual(typed('חלב 1.5 ליטר ביצים'),
+    [['חלב ליטר', 1.5, false], ['ביצים', 1, false]]);
+});
+test('תאריך יעד וקטגוריה ידנית נשמרים בתוכנית ההוספה', () => {
+  const plan = planTypedAdd('חלב טופו מעושן', { due: '2026-12-25', manualCat: 'מוצרי חלב' });
+  assert.equal(plan.verify, true);
+  assert.equal(plan.due, '2026-12-25');
+  assert.equal(plan.manualCat, 'מוצרי חלב');
+  const plain = planTypedAdd('חלב ביצים');
+  assert.equal(plain.due, '');
+  assert.equal(plain.manualCat, null);
+});
+test('הדבקה מרובת שורות אחרי המרה לפסיקים לא נשברת', () => {
+  // The form paste handler converts newlines to ", " before submit.
+  assert.deepEqual(typed('חלב, גבינה לבנה, טופו מעושן'),
+    [['חלב', 1, false], ['גבינה לבנה', 1, false], ['טופו מעושן', 1, false]]);
+});
+test('index.html מחבר הקלדה לפיצול החכם ולמסך האימות', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /planTypedAdd\(\$\("newText"\)\.value/);
+  assert.match(html, /openVoiceVerify\(plan\.items, finish, "בדיקת ההקלדה"\)/);
+  assert.match(html, /addItems\(entries, plan\.due, plan\.manualCat, listId\)/);
+  assert.match(html, /אפשר בלי פסיקים/);
 });
