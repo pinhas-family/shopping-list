@@ -3,7 +3,7 @@
  * עיקרון: מילון מוצרים + חיפוש ההתאמה הארוכה ביותר.
  * ביטויים נלמדים (learnedPhrases) מקבלים עדיפות על המילון הבסיסי.
  * קטע שלא נמצא במילון מסומן unclear=true, כדי שהמשתמש יאמת אותו.
- * שלב 1: בלי למידה בענן; learnedPhrases נשאר ריק מהאפליקציה.
+ * למידה בענן: learnedPhrases מגיע ממסמך הלמידה של משק הבית.
  */
 
   // ---------- מילון מוצרים התחלתי ----------
@@ -311,8 +311,61 @@
     return items.map((it, i) => i === idx ? { ...it, qty: clean } : it);
   }
 
+  // ---------- למידה בענן: עזרי לקוח טהורים ----------
+  const MAX_LEARNED_PHRASES = 500;
+  function cleanLearnedPhrase(text) {
+    const n = normalize(text);
+    if (!n || n.length > 60 || n.split(" ").length > 4) return "";
+    return n;
+  }
+  function sanitizeLearnedPhrases(phrases) {
+    const out = [], seen = new Set();
+    for (const p of Array.isArray(phrases) ? phrases : []) {
+      if (typeof p !== "string") continue;
+      const n = cleanLearnedPhrase(p);
+      if (!n || seen.has(n)) continue;
+      seen.add(n); out.push(n);
+      if (out.length >= MAX_LEARNED_PHRASES) break;
+    }
+    return out;
+  }
+  // מה ללמוד ממסך האימות: פריטים שהיו לא־ברורים ואושרו כמוצר אחד,
+  // ומיזוגים שהמשתמש עשה (source=user). מה לשכוח: ביטוי נלמד שפוצל.
+  function learningDelta(initialItems, finalItems, learnedPhrases) {
+    const learned = new Set(sanitizeLearnedPhrases(learnedPhrases));
+    const finalTexts = new Set((finalItems || []).map((i) => normalize(i.text)));
+    const add = new Set(), remove = new Set();
+    for (const item of finalItems || []) {
+      const n = cleanLearnedPhrase(item.text);
+      if (!n) continue;
+      const wasUnclear = (initialItems || []).some(
+        (i) => i.unclear && normalize(i.text) === n);
+      if (wasUnclear || (item.source === "user" && n.includes(" "))) {
+        if (!learned.has(n)) add.add(n);
+      }
+    }
+    for (const phrase of learned) {
+      const wasPresent = (initialItems || []).some(
+        (i) => normalize(i.text) === phrase);
+      if (wasPresent && !finalTexts.has(phrase)) remove.add(phrase);
+    }
+    return { add: [...add], remove: [...remove] };
+  }
+  function mergeLearnedPhrases(existing, delta) {
+    const remove = new Set(sanitizeLearnedPhrases(delta && delta.remove));
+    let out = sanitizeLearnedPhrases(existing).filter((p) => !remove.has(p));
+    const seen = new Set(out);
+    for (const p of sanitizeLearnedPhrases(delta && delta.add)) {
+      if (seen.has(p) || out.length >= MAX_LEARNED_PHRASES) continue;
+      seen.add(p); out.push(p);
+    }
+    return out;
+  }
+
 export {
   splitVoiceText, splitTypedText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel,
   mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty,
+  MAX_LEARNED_PHRASES, cleanLearnedPhrase, sanitizeLearnedPhrases,
+  learningDelta, mergeLearnedPhrases,
   DICTIONARY, normalize,
 };
