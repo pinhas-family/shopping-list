@@ -106,7 +106,7 @@ test('index.html מחבר מיזוג, הודעה וכפתורי כמות בשו�
   assert.match(html, /className = "qtyctl"/);
   assert.match(html, /nextQty\(i\.qty, -1\)/);
   assert.match(html, /nextQty\(i\.qty, 1\)/);
-  assert.match(html, /\.qtyctl button\{width:28px;height:32px/);
+  assert.match(html, /\.qtyctl button\{width:24px;height:28px/);
   // No undo button on the merge notice: addResultMessage is shown via plain toast.
   assert.doesNotMatch(html, /עודכן לכמות[^"]*", \(\) =>/);
 });
