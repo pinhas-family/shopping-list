@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
 """Draw the shopping-list architecture diagram (Hebrew, phone-readable)."""
-import base64
-from pathlib import Path
-
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1080, 3320
@@ -70,11 +67,11 @@ y = text_center(W // 2, y, "רשימת הקניות", 58, DARK, bold=True)
 y = text_center(W // 2, y + 4, "הכול חינם · עברית · טלפון", 36, MID)
 
 # Today
-y = section(y + 26, "היום — האפליקציה החיה")
+y = section(y + 26, "היום — React בייצור")
 box(190, y, W - 190, y + 170, "טלפון המשפחה", ["אפליקציית PWA בעברית", "דיבור, הקלדה, כמות"])
 arrow(W // 2, y + 170, y + 240)
 y += 240
-box(140, y, W - 140, y + 170, "Cloudflare Pages", ["כתובת אחת למשפחה", "pinhas-shopping.pages.dev"])
+box(140, y, W - 140, y + 170, "Cloudflare Pages · React", ["כתובת אחת למשפחה", "pinhas-shopping.pages.dev"])
 # split arrows
 arrow(300, y + 170, y + 240)
 arrow(W - 300, y + 170, y + 240)
@@ -99,8 +96,8 @@ box(60, y, W - 60, y + 300, "מי רואה מה", [
 y += 300
 
 # Future
-y = section(y + 36, "הכיוון העתידי — React")
-box(90, y, W - 90, y + 330, "ממשק חדש ומודרני", [
+y = section(y + 36, "React בייצור מאז 25.12.2026")
+box(90, y, W - 90, y + 330, "ממשק React", [
     "Vite + React + TypeScript",
     "עיצוב CSS אחיד וכחול",
     "PWA: אופליין וסנכרון",
@@ -109,8 +106,8 @@ arrow(W // 2, y + 330, y + 400)
 y += 400
 box(90, y, W - 90, y + 330, "אותם נתונים, מעבר בטוח", [
     "אותם Firebase ומשתמשים",
-    "בנייה בצד ובדיקה מסך־מסך",
-    "החלפה רק באישור, הישנה גיבוי",
+    "83 טסטי פונקציונליות",
+    "תצוגה מקדימה וישנה כגיבוי",
 ], fill=LIGHT, dashed=True)
 y += 330
 
@@ -118,16 +115,5 @@ y += 330
 d.rounded_rectangle([60, y + 36, W - 60, y + 140], radius=30, fill=GREEN)
 text_center(W // 2, y + 58, "חינם: Firebase · Cloudflare · GitHub", 38, WHITE, bold=True)
 
-png_path = Path(__file__).with_name("architecture.png")
-img.save(png_path)
-# GitHub's text push path cannot carry binary PNG files, so also write the
-# exact same image as an SVG with the PNG embedded. GitHub renders this SVG
-# inline in architecture-he.md, and it stays in sync by rerunning this script.
-encoded = base64.b64encode(png_path.read_bytes()).decode("ascii")
-svg = (
-    f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" '
-    f'viewBox="0 0 {W} {H}" role="img" aria-label="תרשים ארכיטקטורת אפליקציית רשימת הקניות">'
-    f'<image width="{W}" height="{H}" href="data:image/png;base64,{encoded}"/></svg>\n'
-)
-Path(__file__).with_name("architecture.svg").write_text(svg, encoding="utf-8")
+img.save("/home/hatch/workspace/shopping-list-architecture/architecture.png")
 print("saved", img.size, "content ends at", y + 140)
