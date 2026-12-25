@@ -60,7 +60,30 @@ async function seed() {
     await member('pinhas', ORIG);
     await member('new-home', DAUGHTER, 'owner');
     await member('new-home', HUSBAND);
+    // Delete-permission fixtures (Ehud, 2026-12-25).
+    const item = (hid, id, creator, extra = {}) => setDoc(
+      doc(d, 'households', hid, 'items', id), {
+        text: id, listId: 'main', done: false, deleted: false,
+        createdBy: creator.email, createdByUid: creator.uid,
+        createdAt: Timestamp.now(), ...extra,
+      });
+    await item('pinhas', 'orig-own', ORIG);
+    await item('pinhas', 'orig-own-hard', ORIG);
+    await item('pinhas', 'admin-item', ADMIN);
+    await item('pinhas', 'admin-item-hard', ADMIN);
+    await item('pinhas', 'admin-done', ADMIN, { done: true });
+    await item('pinhas', 'admin-done-clear', ADMIN, { done: true });
+    await item('pinhas', 'orig-deleted', ORIG,
+      { deleted: true, deletedAt: Date.now(), deletedBy: ORIG.email });
+    await item('new-home', 'daughter-item', DAUGHTER);
+    await item('new-home', 'husband-item', HUSBAND);
     await setDoc(doc(d, 'items', 'legacy1'), { text: 'לחם' });
+    await setDoc(doc(d, 'items', 'legacy-orig'), {
+      text: 'גבינה', createdBy: ORIG.email, createdByUid: ORIG.uid,
+    });
+    await setDoc(doc(d, 'items', 'legacy-admin'), {
+      text: 'חלב', createdBy: ADMIN.email, createdByUid: ADMIN.uid,
+    });
     // Invites in new-home
     const inv = (id, email, status, expOffsetMs) =>
       setDoc(doc(d, 'households', 'new-home', 'invites', id), {
@@ -270,6 +293,74 @@ test('voice learning: invalid shape, over-500, wrong uid, delete blocked', async
   await assertFails(setDoc(ref, { ...base, phrases: 'לא מערך' }));
   await assertFails(deleteDoc(ref));
   await assertFails(getDoc(doc(db(DAUGHTER), 'households', 'new-home', 'settings', 'otherDoc')));
+});
+
+
+test('delete permission: own only, manager-member all, non-member blocked', async () => {
+  const soft = (u, hid, id) => updateDoc(
+    doc(db(u), 'households', hid, 'items', id),
+    { deleted: true, deletedAt: Date.now(), deletedBy: u.email });
+  // Regular member: another person's open item is blocked, soft and hard.
+  await assertFails(soft(ORIG, 'pinhas', 'admin-item'));
+  await assertFails(deleteDoc(doc(db(ORIG), 'households', 'pinhas', 'items', 'admin-item-hard')));
+  // Regular member: own item deletes, soft and hard.
+  await assertSucceeds(soft(ORIG, 'pinhas', 'orig-own'));
+  await assertSucceeds(deleteDoc(doc(db(ORIG), 'households', 'pinhas', 'items', 'orig-own-hard')));
+  // Manager who IS a member deletes another person's item.
+  await assertSucceeds(soft(ADMIN, 'pinhas', 'admin-item'));
+  // Manager who is NOT a member of new-home stays blocked (privacy).
+  await assertFails(soft(ADMIN, 'new-home', 'daughter-item'));
+  await assertFails(deleteDoc(doc(db(ADMIN), 'households', 'new-home', 'items', 'husband-item')));
+  // Inside new-home each deletes only their own.
+  await assertFails(soft(DAUGHTER, 'new-home', 'husband-item'));
+  await assertSucceeds(soft(HUSBAND, 'new-home', 'husband-item'));
+  // Outsider / signed-out blocked.
+  await assertFails(soft(OUTSIDER, 'pinhas', 'admin-item-hard'));
+  await assertFails(deleteDoc(doc(db(null), 'households', 'pinhas', 'items', 'admin-item-hard')));
+});
+
+test('finish-purchase hard-deletes bought items; clear-bought stays own-only', async () => {
+  // Finish-purchase is a household action: a member may hard-delete a
+  // bought item added by someone else while moving it to history.
+  await assertSucceeds(deleteDoc(
+    doc(db(ORIG), 'households', 'pinhas', 'items', 'admin-done')));
+  // Clearing bought items is a soft delete and follows delete permission.
+  await assertFails(updateDoc(
+    doc(db(ORIG), 'households', 'pinhas', 'items', 'admin-done-clear'),
+    { deleted: true, deletedAt: Date.now(), deletedBy: ORIG.email }));
+  await assertSucceeds(updateDoc(
+    doc(db(ADMIN), 'households', 'pinhas', 'items', 'admin-done-clear'),
+    { deleted: true, deletedAt: Date.now(), deletedBy: ADMIN.email }));
+});
+
+test('restore only by creator, deleter or manager-member', async () => {
+  const restore = (u) => updateDoc(
+    doc(db(u), 'households', 'pinhas', 'items', 'orig-deleted'),
+    { deleted: false, deletedAt: 0 });
+  // ADMIN is manager+member here, so use a fresh other-owned deleted item
+  // to prove a regular member cannot restore someone else's item.
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await setDoc(doc(d, 'households', 'pinhas', 'items', 'admin-deleted'), {
+      text: 'admin-deleted', listId: 'main', done: false, deleted: true,
+      deletedAt: Date.now(), deletedBy: ADMIN.email,
+      createdBy: ADMIN.email, createdByUid: ADMIN.uid,
+      createdAt: Timestamp.now(),
+    });
+  });
+  await assertFails(updateDoc(
+    doc(db(ORIG), 'households', 'pinhas', 'items', 'admin-deleted'),
+    { deleted: false, deletedAt: 0 }));
+  await assertSucceeds(restore(ORIG));
+});
+
+test('legacy delete permission: own only, manager all', async () => {
+  await assertFails(updateDoc(doc(db(ORIG), 'items', 'legacy-admin'),
+    { deleted: true, deletedAt: Date.now(), deletedBy: ORIG.email }));
+  await assertFails(deleteDoc(doc(db(ORIG), 'items', 'legacy-admin')));
+  await assertSucceeds(updateDoc(doc(db(ORIG), 'items', 'legacy-orig'),
+    { deleted: true, deletedAt: Date.now(), deletedBy: ORIG.email }));
+  await assertSucceeds(deleteDoc(doc(db(ADMIN), 'items', 'legacy-admin')));
 });
 
 test('deactivated member loses access; inactive household blocked', async () => {

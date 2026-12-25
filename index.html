@@ -209,6 +209,10 @@ dialog h3{margin:0 0 14px;font-size:20px}
 
 /* Voice dictation verification + quantity badge (blue, large text) */
 .qtybadge{display:inline-block;background:#e8f1fe;color:var(--g);border:1px solid var(--ln);border-radius:999px;padding:0 9px;margin-inline-start:8px;font-size:15px;font-weight:800;vertical-align:middle}
+.qtyctl{flex:none;display:flex;align-items:center;height:28px;background:#e8f1fe;border:1px solid var(--ln);border-radius:999px;overflow:hidden}
+.qtyctl button{width:24px;height:28px;border:0;background:transparent;color:var(--g);font-size:16px;font-weight:800;line-height:1;padding:0;cursor:pointer}
+.qtyctl button:disabled{opacity:.3;cursor:default}
+.qtyctl .qtyval{min-width:20px;text-align:center;font-size:14px;font-weight:800;color:var(--g)}
 #voiceDlg{width:min(94vw,480px)}
 #voiceDlg .vsub{color:var(--mu);font-size:16px;line-height:1.5;margin:0 0 12px}
 #voiceChips{display:flex;flex-wrap:wrap;gap:10px}
@@ -337,9 +341,10 @@ dialog h3{margin:0 0 14px;font-size:20px}
 import { FIREBASE_CONFIG } from "./firebase-config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, query, orderBy, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc, serverTimestamp, writeBatch, getDocs, setDoc, runTransaction, getDoc, getDocFromServer, collectionGroup, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 import { splitVoiceText, planTypedAdd, shouldVerifyVoiceItems, qtyLabel, mergeVoiceItems, splitVoiceItem, removeVoiceItem, setVoiceQty, sanitizeLearnedPhrases, learningDelta, mergeLearnedPhrases } from "./voice-split.js";
+import { planDuplicateMerge, addResultMessage, nextQty, formatQty } from "./duplicate-merge.js";
 import { RESET_WORKER_URL, isLegacyFamily, householdNameKey, normalizeUsername, suggestUsername, curListKey, pickHousehold, pendingInvites, resetLinkErrorMessage, parseResetParams, canSeeAdminUI } from "./household-client.js";
 const $ = id => document.getElementById(id);
 const app = initializeApp(FIREBASE_CONFIG);
@@ -789,14 +794,23 @@ $("newText").addEventListener("paste", e => {
 function addItems(entries, due, manualCat, listId = curList){
   if (!auth.currentUser || isArch(listId)) return Promise.reject(new Error("List unavailable"));
   const batch = writeBatch(db), email = auth.currentUser.email;
-  entries.forEach(entry => {
+  // Duplicate merge: an open item with the same normalized name, due date
+  // and category in this list gains quantity instead of a new row.
+  // Existing duplicate rows are never deleted or merged retroactively.
+  const resolved = entries.map(entry => {
     const text = typeof entry === "string" ? entry : entry.text;
-    const qty = typeof entry === "string" ? 1 : entry.qty;
-    const data = { text, done: false, due: due || "", cat: manualCat || guessCat(text) || "אחר", listId, createdBy: email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() };
-    if (typeof qty === "number" && qty > 0 && qty !== 1) data.qty = qty;
+    return { text, qty: typeof entry === "string" ? 1 : entry.qty,
+      due: due || "", cat: manualCat || guessCat(text) || "אחר" };
+  });
+  const existing = allDocs.map(i => ({ ...i, cat: catOf(i) }));
+  const plan = planDuplicateMerge(existing, resolved, { listId });
+  plan.updates.forEach(u => batch.update(itemRef(u.id), { qty: u.newQty }));
+  plan.creates.forEach(entry => {
+    const data = { text: entry.text, done: false, due: entry.due, cat: entry.cat, listId, createdBy: email, createdByUid: auth.currentUser.uid, createdAt: serverTimestamp() };
+    if (typeof entry.qty === "number" && entry.qty > 0 && entry.qty !== 1) data.qty = entry.qty;
     batch.set(doc(itemsCol()), data);
   });
-  return batch.commit();
+  return batch.commit().then(() => plan);
 }
 const MAX_ADD = 100;
 // Typed add uses the same smart split as dictation: no commas needed.
@@ -820,7 +834,7 @@ $("addForm").addEventListener("submit", e => {
     catManual = false; $("newCat").value = "אחר";
     $("newText").value = ""; $("newDue").value = "";
     addItems(entries, plan.due, plan.manualCat, listId)
-      .then(() => { if (entries.length > 1) toast(`נוספו ${entries.length} פריטים`); })
+      .then(result => { const m = addResultMessage(result); if (m) toast(m); else if (entries.length > 1) toast(`נוספו ${entries.length} פריטים`); })
       .catch(() => toast("ההוספה נכשלה"));
     $("newText").focus();
   };
@@ -918,7 +932,7 @@ if (SR) {
       if (!voiceItems.length) return;
       if (voiceItems.length > MAX_ADD) return toast("אפשר להוסיף עד 100 פריטים בכל פעם");
       const finish = entries => addItems(entries, "", null, listId)
-        .then(() => toast(entries.length === 1 ? "נוסף: " + entries[0].text + (qtyLabel(entries[0].qty) ? " " + qtyLabel(entries[0].qty) : "") : `נוספו ${entries.length} פריטים`))
+        .then(result => toast(addResultMessage(result) || (entries.length === 1 ? "נוסף: " + entries[0].text + (qtyLabel(entries[0].qty) ? " " + qtyLabel(entries[0].qty) : "") : `נוספו ${entries.length} פריטים`)))
         .catch(() => toast("ההוספה נכשלה"));
       if (shouldVerifyVoiceItems(voiceItems)) openVoiceVerify(voiceItems, finish);
       else finish(voiceItems);
@@ -1110,7 +1124,6 @@ function row(i){
   chk.onclick = () => updateDoc(itemRef(i.id), { done: !i.done, doneBy: auth.currentUser.email }).catch(() => toast("העדכון נכשל"));
   const body = document.createElement("div"); body.className = "body";
   const t = document.createElement("div"); t.className = "txt"; t.textContent = i.text;
-  if (qtyLabel(i.qty)) { const q = document.createElement("span"); q.className = "qtybadge"; q.textContent = qtyLabel(i.qty); t.append(q); }
   const meta = document.createElement("div"); meta.className = "meta";
   const due = document.createElement("label"); due.className = "due";
   const t0 = today();
@@ -1135,9 +1148,19 @@ function row(i){
   meta.append(cs);
   if (i.createdBy) { const w = document.createElement("span"); w.className = "who"; w.textContent = shortName(i.createdBy); meta.append(w); }
   body.append(t, meta);
+  const qtyctl = document.createElement("div"); qtyctl.className = "qtyctl";
+  const qMinus = document.createElement("button"); qMinus.type = "button"; qMinus.textContent = "−";
+  qMinus.setAttribute("aria-label", "הפחת כמות"); qMinus.disabled = !(i.qty > 1);
+  qMinus.onclick = () => { const q = nextQty(i.qty, -1); updateDoc(itemRef(i.id), q === 1 ? { qty: deleteField() } : { qty: q }).catch(() => toast("העדכון נכשל")); };
+  const qVal = document.createElement("span"); qVal.className = "qtyval"; qVal.textContent = formatQty(i.qty);
+  qVal.setAttribute("aria-label", "כמות " + formatQty(i.qty));
+  const qPlus = document.createElement("button"); qPlus.type = "button"; qPlus.textContent = "+";
+  qPlus.setAttribute("aria-label", "הוסף כמות");
+  qPlus.onclick = () => updateDoc(itemRef(i.id), { qty: nextQty(i.qty, 1) }).catch(() => toast("העדכון נכשל"));
+  qtyctl.append(qMinus, qVal, qPlus);
   const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.setAttribute("aria-label", "מחק"); del.textContent = "✕";
   del.onclick = () => { if (del.dataset.arm !== "1") { del.dataset.arm = "1"; del.textContent = "למחוק?"; del.style.color = "var(--rd)"; setTimeout(() => { del.dataset.arm = ""; del.textContent = "✕"; del.style.color = ""; }, 3000); return; } softDelete([i], "הפריט הוסר"); };
-  li.append(chk, body, del);
+  li.append(chk, body, qtyctl, del);
   return li;
 }
 

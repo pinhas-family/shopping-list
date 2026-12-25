@@ -155,8 +155,13 @@ test('firestore.rules static invariants', () => {
   for (const coll of ['lists', 'items', 'purchases']) {
     const block = rules.split(`match /${coll}/`)[1].split('match /')[0];
     assert.match(block, /allow read: if isMember\(hid\)/);
-    assert.doesNotMatch(block, /isAdmin\(\)/);
+    assert.doesNotMatch(block, /allow read:[^;]*isAdmin\(\)/);
+    if (coll !== 'items') assert.doesNotMatch(block, /isAdmin\(\)/);
   }
+  // Delete permission: manager deletes all only as a household member.
+  const itemsBlock = rules.split('match /items/')[1].split('match /')[0];
+  assert.match(itemsBlock, /canDeleteHouseholdItem\(hid\)/);
+  assert.match(rules, /function canDeleteHouseholdItem\(hid\) \{\s*return isMember\(hid\) && \(isAdmin\(\) \|\| itemCreator\(resource\.data\)\);/);
   // Unique-name claim + default deny + legacy allowlist unchanged size (8).
   assert.match(rules, /match \/householdNames\/\{nameKey\}/);
   assert.match(rules, /existsAfter\(/);

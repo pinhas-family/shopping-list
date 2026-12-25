@@ -47,6 +47,40 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/households/$(hid)/members/$(request.auth.uid)).data.role == 'owner';
     }
 
+    // Delete permission (Ehud, 2026-12-25): a person deletes only an item
+    // they added; an active manager deletes any item, but only inside a
+    // household they are a member of (privacy is unchanged). Older items
+    // without createdByUid fall back to creator email; no identifiable
+    // creator means manager-only.
+    function itemCreator(data) {
+      return signedIn() && (
+        data.get('createdByUid', '') == request.auth.uid
+        || (!('createdByUid' in data)
+            && data.get('createdBy', '').lower() == emailLower()));
+    }
+    function canDeleteHouseholdItem(hid) {
+      return isMember(hid) && (isAdmin() || itemCreator(resource.data));
+    }
+    function isSoftDelete() {
+      return resource.data.get('deleted', false) != true
+        && request.resource.data.get('deleted', false) == true;
+    }
+    function isRestore() {
+      return resource.data.get('deleted', false) == true
+        && request.resource.data.get('deleted', false) == false;
+    }
+    function validSoftDelete() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['deleted', 'deletedAt', 'deletedBy'])
+        && request.resource.data.deletedAt is int
+        && request.resource.data.deletedBy.lower() == emailLower();
+    }
+    function validRestore() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['deleted', 'deletedAt'])
+        && request.resource.data.deletedAt == 0;
+    }
+
     // Admin registry: a user may read only their own admin doc (like pilot).
     match /admins/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
@@ -151,10 +185,31 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 200
           && request.resource.data.listId is string;
         allow update: if isMember(hid)
-          && request.resource.data.createdByUid == resource.data.createdByUid
-          && request.resource.data.createdAt == resource.data.createdAt
-          && request.resource.data.listId == resource.data.listId;
-        allow delete: if isMember(hid); // trash cleanup inside own household
+          && request.resource.data.get('createdByUid', '')
+               == resource.data.get('createdByUid', '')
+          && request.resource.data.get('createdAt', '')
+               == resource.data.get('createdAt', '')
+          && request.resource.data.get('listId', '')
+               == resource.data.get('listId', '')
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['deleted', 'deletedAt', 'deletedBy'])
+              || isSoftDelete() || isRestore())
+          && (
+            (!isSoftDelete() && !isRestore())
+            || (isSoftDelete() && canDeleteHouseholdItem(hid)
+                && validSoftDelete())
+            || (isRestore() && validRestore()
+                && (canDeleteHouseholdItem(hid)
+                    || resource.data.get('deletedBy', '').lower()
+                         == emailLower()))
+          );
+        // Hard delete: creator or manager-member. Exception: a bought item
+        // may be removed by any member as part of finish-purchase, which
+        // moves every bought item to history in one household action.
+        allow delete: if isMember(hid)
+          && (isAdmin() || itemCreator(resource.data)
+              || (resource.data.get('done', false) == true
+                  && resource.data.get('deleted', false) != true));
       }
 
       // Voice-dictation learning: members of THIS household only.
@@ -207,11 +262,31 @@ service cloud.firestore {
       allow update: if isFamily();
     }
     match /items/{id} {
-      allow read, delete: if isFamily();
-      allow create, update: if isFamily()
+      allow read: if isFamily();
+      allow create: if isFamily()
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 200;
+      allow update: if isFamily()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 200
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['deleted', 'deletedAt', 'deletedBy'])
+            || isSoftDelete() || isRestore())
+        && (
+          (!isSoftDelete() && !isRestore())
+          || (isSoftDelete() && validSoftDelete()
+              && (isAdmin() || itemCreator(resource.data)))
+          || (isRestore() && validRestore()
+              && (isAdmin() || itemCreator(resource.data)
+                  || resource.data.get('deletedBy', '').lower()
+                       == emailLower()))
+        );
+      allow delete: if isFamily()
+        && (isAdmin() || itemCreator(resource.data)
+            || (resource.data.get('done', false) == true
+                && resource.data.get('deleted', false) != true));
     }
 
     // Membership / invite discovery for the signed-in user only, via
