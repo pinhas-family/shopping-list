@@ -99,7 +99,14 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.status == 'pending'
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.emailLower == emailLower()
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time);
-        allow update: if isAdmin() || isOwner(hid);
+        // A member may change only their own display name.
+        allow update: if isAdmin() || isOwner(hid)
+          || (signedIn() && request.auth.uid == uid && isMember(hid)
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['displayName'])
+              && request.resource.data.displayName is string
+              && request.resource.data.displayName.size() > 0
+              && request.resource.data.displayName.size() <= 30);
         allow delete: if false; // deactivate via active:false
       }
 
@@ -174,6 +181,11 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isMember(hid); // undo-purchase flow
       }
+    }
+
+    // One-time login codes: Worker service account only, never clients.
+    match /loginCodes/{email} {
+      allow read, write: if false;
     }
 
     // Per-user index (convenience only; membership docs are the authority).

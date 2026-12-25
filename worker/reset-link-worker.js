@@ -93,7 +93,8 @@ export async function serviceAccountAccessToken(env, deps = {}) {
   const unsigned = `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc({
     iss: sa.client_email,
     scope: 'https://www.googleapis.com/auth/identitytoolkit ' +
-           'https://www.googleapis.com/auth/firebase',
+           'https://www.googleapis.com/auth/firebase ' +
+           'https://www.googleapis.com/auth/datastore',
     aud: 'https://oauth2.googleapis.com/token',
     iat: now, exp: now + 3600,
   })}`;
@@ -184,6 +185,179 @@ export function rateLimited(uid, nowMs, limit = 10, windowMs = 3600_000) {
   arr.push(nowMs); hits.set(uid, arr); return false;
 }
 
+
+// ---- One-time login code (no password, no real email) ----
+// Admin creates an 8-digit code for an EXISTING account and sends it by
+// private WhatsApp. The person types username + code and is signed in to
+// the same account via a Firebase custom token; the phone stays signed in.
+// Only a peppered hash is stored (Firestore loginCodes/{email}, default-deny
+// in rules, reachable only by this Worker's service account). The code is
+// never logged. Deploying this needs: LOGIN_CODE_PEPPER secret and the
+// service account granted Firestore access (datastore) - approval first.
+export const LOGIN_CODE_TTL_MS = 48 * 3600_000;
+export const LOGIN_CODE_MAX_ATTEMPTS = 5;
+
+export function normalizeLoginCode(code) {
+  const digits = String(code || '').replace(/\s/g, '');
+  return /^\d{8}$/.test(digits) ? digits : null;
+}
+
+export async function hashLoginCode(email, code, env, deps = {}) {
+  const pepper = env.LOGIN_CODE_PEPPER || '';
+  if (!pepper) throw new Error('login_code_not_configured');
+  const subtle = (deps.crypto || crypto).subtle;
+  const data = new TextEncoder().encode(`${pepper}:${email}:${code}`);
+  const digest = await subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function timingSafeEqual(a, b) {
+  const x = String(a || ''), y = String(b || '');
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+// Default store: Firestore REST with the service-account token.
+function firestoreLoginCodeStore(env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const docUrl = (email) =>
+    `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}` +
+    `/databases/(default)/documents/loginCodes/${encodeURIComponent(email)}`;
+  const fields = (r) => ({
+    codeHash: { stringValue: r.codeHash },
+    expiresAtMs: { integerValue: String(r.expiresAtMs) },
+    attempts: { integerValue: String(r.attempts || 0) },
+    used: { booleanValue: Boolean(r.used) },
+    createdByUid: { stringValue: r.createdByUid || '' },
+    createdAtMs: { integerValue: String(r.createdAtMs || 0) },
+  });
+  async function call(email, method, record) {
+    const accessToken = deps.accessToken || await serviceAccountAccessToken(env, deps);
+    const mask = record
+      ? '?' + Object.keys(fields(record)).map((k) => `updateMask.fieldPaths=${k}`).join('&')
+      : '';
+    const res = await fetchFn(docUrl(email) + mask, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID,
+      },
+      body: record ? JSON.stringify({ fields: fields(record) }) : undefined,
+    });
+    return res;
+  }
+  return {
+    async get(email) {
+      const res = await call(email, 'GET');
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error('login_code_store_failed');
+      const f = (await res.json()).fields || {};
+      return {
+        codeHash: f.codeHash?.stringValue || '',
+        expiresAtMs: Number(f.expiresAtMs?.integerValue || 0),
+        attempts: Number(f.attempts?.integerValue || 0),
+        used: Boolean(f.used?.booleanValue),
+      };
+    },
+    async put(email, record) {
+      const res = await call(email, 'PATCH', record);
+      if (!res.ok) throw new Error('login_code_store_failed');
+    },
+    async patch(email, partial) {
+      const current = await this.get(email);
+      if (!current) return;
+      await this.put(email, { ...current, ...partial });
+    },
+  };
+}
+
+export async function lookupUserUid(email, env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const accessToken = deps.accessToken || await serviceAccountAccessToken(env, deps);
+  const res = await fetchFn(
+    `https://identitytoolkit.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/accounts:lookup`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID,
+      },
+      body: JSON.stringify({ email: [email] }),
+    });
+  if (!res.ok) throw new Error('lookup_failed');
+  const data = await res.json();
+  const user = (data.users || [])[0];
+  if (!user || user.disabled) return null;
+  return user.localId;
+}
+
+export async function mintCustomToken(uid, env, deps = {}) {
+  const subtle = (deps.crypto || crypto).subtle;
+  const now = deps.now ? deps.now() : Math.floor(Date.now() / 1000);
+  const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const enc = (obj) => b64url(new TextEncoder().encode(JSON.stringify(obj)));
+  const unsigned = `${enc({ alg: 'RS256', typ: 'JWT' })}.${enc({
+    iss: sa.client_email,
+    sub: sa.client_email,
+    aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
+    iat: now, exp: now + 3600, uid,
+  })}`;
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s/g, '');
+  const der = b64urlToBytes(pem.replace(/\+/g, '-').replace(/\//g, '_'));
+  const key = await subtle.importKey(
+    'pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await subtle.sign(
+    'RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+  return `${unsigned}.${b64url(sig)}`;
+}
+
+export async function createLoginCode(email, env, deps = {}, adminUid = '') {
+  const uid = await (deps.lookupUserUid || lookupUserUid)(email, env, deps);
+  if (!uid) throw new Error('user_not_found');
+  const rand = new Uint32Array(1);
+  (deps.crypto || crypto).getRandomValues(rand);
+  const code = String(rand[0] % 100_000_000).padStart(8, '0');
+  const nowMs = deps.nowMs ? deps.nowMs() : Date.now();
+  const store = deps.loginCodeStore || firestoreLoginCodeStore(env, deps);
+  await store.put(email, {
+    codeHash: await hashLoginCode(email, code, env, deps),
+    expiresAtMs: nowMs + LOGIN_CODE_TTL_MS,
+    attempts: 0, used: false, createdByUid: adminUid, createdAtMs: nowMs,
+  });
+  return { code, expiresAtMs: nowMs + LOGIN_CODE_TTL_MS };
+}
+
+export async function redeemLoginCode(email, code, env, deps = {}) {
+  const normalized = normalizeLoginCode(code);
+  if (!normalized) throw new Error('bad_code');
+  const store = deps.loginCodeStore || firestoreLoginCodeStore(env, deps);
+  const record = await store.get(email);
+  const nowMs = deps.nowMs ? deps.nowMs() : Date.now();
+  if (!record || record.used || record.expiresAtMs <= nowMs ||
+      (record.attempts || 0) >= LOGIN_CODE_MAX_ATTEMPTS) {
+    throw new Error('bad_code');
+  }
+  const hash = await hashLoginCode(email, normalized, env, deps);
+  if (!timingSafeEqual(hash, record.codeHash)) {
+    const attempts = (record.attempts || 0) + 1;
+    await store.patch(email, {
+      attempts, used: attempts >= LOGIN_CODE_MAX_ATTEMPTS,
+    });
+    throw new Error('bad_code');
+  }
+  // Burn the code before minting, so it can never be replayed.
+  await store.patch(email, { used: true });
+  const uid = await (deps.lookupUserUid || lookupUserUid)(email, env, deps);
+  if (!uid) throw new Error('bad_code');
+  const token = await (deps.mintCustomToken || mintCustomToken)(uid, env, deps);
+  return { token };
+}
+
 export async function handleRequest(request, env, deps = {}) {
   const origin = request.headers.get('origin') || '';
   const allowedOrigins = (env.ALLOWED_ORIGIN || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -202,6 +376,28 @@ export async function handleRequest(request, env, deps = {}) {
   }
   if (request.method !== 'POST') return json({ error: 'method' }, 405, allowedOrigin);
   if (!allowedOrigins.includes(origin)) return json({ error: 'origin' }, 403, 'null');
+  const path = new URL(request.url).pathname;
+  const nowMsEarly = deps.nowMs ? deps.nowMs() : Date.now();
+  if (path === '/login-code/redeem') {
+    let redeemBody;
+    try { redeemBody = await request.json(); } catch {
+      return json({ error: 'bad_json' }, 400, allowedOrigin);
+    }
+    const redeemEmail = String(redeemBody.email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+$/.test(redeemEmail)) {
+      return json({ error: 'bad_email' }, 400, allowedOrigin);
+    }
+    if ((deps.rateLimited || rateLimited)('redeem:' + redeemEmail, nowMsEarly, 20)) {
+      return json({ error: 'rate_limited' }, 429, allowedOrigin);
+    }
+    try {
+      const result = await (deps.redeemLoginCode || redeemLoginCode)(
+        redeemEmail, redeemBody.code, env, deps);
+      return json(result, 200, allowedOrigin);
+    } catch {
+      return json({ error: 'bad_code' }, 401, allowedOrigin);
+    }
+  }
 
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
@@ -226,7 +422,20 @@ export async function handleRequest(request, env, deps = {}) {
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) {
     return json({ error: 'bad_email' }, 400, allowedOrigin);
   }
-  const path = new URL(request.url).pathname;
+  if (path === '/login-code/create') {
+    try {
+      const result = await (deps.createLoginCode || createLoginCode)(
+        email, env, deps, payload.sub);
+      return json(result, 200, allowedOrigin);
+    } catch (e) {
+      const msg = String(e && e.message || '');
+      if (msg === 'user_not_found') return json({ error: 'user_not_found' }, 404, allowedOrigin);
+      if (msg === 'login_code_not_configured') {
+        return json({ error: 'not_configured' }, 503, allowedOrigin);
+      }
+      return json({ error: 'create_login_code_failed' }, 502, allowedOrigin);
+    }
+  }
   if (path === '/create-user') {
     try {
       const result = await (deps.createUserAccount || createUserAccount)(email, env, deps);
