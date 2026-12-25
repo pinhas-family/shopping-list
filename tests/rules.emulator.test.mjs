@@ -60,6 +60,18 @@ async function seed() {
     await member('pinhas', ORIG);
     await member('new-home', DAUGHTER, 'owner');
     await member('new-home', HUSBAND);
+    // Per-user theme/profile fixtures.
+    await setDoc(doc(d, 'users', ORIG.uid), {
+      displayName: 'איילה', emailLower: ORIG.email,
+      themeSettings: {
+        preset: 'purple', primary: '#6d3fc0',
+        background: '#f6f3fc', textSize: 'large',
+      },
+      themeUpdatedAt: Timestamp.now(),
+    });
+    await setDoc(doc(d, 'users', DAUGHTER.uid), {
+      displayName: 'ענוה', emailLower: DAUGHTER.email,
+    });
     // Delete-permission fixtures (Ehud, 2026-12-25).
     const item = (hid, id, creator, extra = {}) => setDoc(
       doc(d, 'households', hid, 'items', id), {
@@ -412,4 +424,71 @@ test('member changes only own displayName; loginCodes blocked for clients', asyn
   await assertFails(setDoc(doc(d, 'loginCodes', ORIG.email), { codeHash: 'x' }));
   const a = db(ADMIN);
   await assertFails(getDoc(doc(a, 'loginCodes', ORIG.email)));
+});
+
+test('theme settings: only the same user can read and change them', async () => {
+  const theme = {
+    preset: 'green', primary: '#147a43',
+    background: '#f2f8f3', textSize: 'regular',
+  };
+  // Own profile/theme: read and update succeed.
+  const own = await assertSucceeds(getDoc(doc(db(ORIG), 'users', ORIG.uid)));
+  assert.equal(own.data().themeSettings.preset, 'purple');
+  await assertSucceeds(setDoc(doc(db(ORIG), 'users', ORIG.uid), {
+    themeSettings: theme, themeUpdatedAt: serverTimestamp(),
+  }, { merge: true }));
+  const updated = await assertSucceeds(getDoc(doc(db(ORIG), 'users', ORIG.uid)));
+  assert.deepEqual(updated.data().themeSettings, theme);
+
+  // Another member, an admin, and a signed-out client cannot read/change it.
+  for (const other of [DAUGHTER, ADMIN, null]) {
+    await assertFails(getDoc(doc(db(other), 'users', ORIG.uid)));
+    await assertFails(setDoc(doc(db(other), 'users', ORIG.uid), {
+      themeSettings: theme, themeUpdatedAt: serverTimestamp(),
+    }, { merge: true }));
+  }
+  await assertFails(getDocs(collection(db(ORIG), 'users')));
+  await assertFails(deleteDoc(doc(db(ORIG), 'users', ORIG.uid)));
+
+  // Creating own profile with a valid theme succeeds; someone else's fails.
+  const fresh = { uid: 'theme-fresh-uid', email: 'fresh@example.com' };
+  await assertSucceeds(setDoc(doc(db(fresh), 'users', fresh.uid), {
+    themeSettings: theme, themeUpdatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(db(ORIG), 'users', fresh.uid), {
+    themeSettings: theme, themeUpdatedAt: serverTimestamp(),
+  }, { merge: true }));
+});
+
+test('theme settings: invalid values blocked, display name update preserved', async () => {
+  const invalidThemes = [
+    { preset: 'rainbow', primary: '#147a43', background: '#f2f8f3', textSize: 'regular' },
+    { preset: 'green', primary: 'green', background: '#f2f8f3', textSize: 'regular' },
+    { preset: 'green', primary: '#147a43', background: '#fff', textSize: 'regular' },
+    { preset: 'green', primary: '#147a43', background: '#f2f8f3', textSize: 'huge' },
+    {
+      preset: 'green', primary: '#147a43', background: '#f2f8f3',
+      textSize: 'regular', extra: true,
+    },
+  ];
+  for (const themeSettings of invalidThemes) {
+    await assertFails(setDoc(doc(db(DAUGHTER), 'users', DAUGHTER.uid), {
+      themeSettings, themeUpdatedAt: serverTimestamp(),
+    }, { merge: true }));
+  }
+  await assertFails(setDoc(doc(db(DAUGHTER), 'users', DAUGHTER.uid), {
+    themeSettings: {
+      preset: 'blue', primary: '#1f6fd0',
+      background: '#f3f7fc', textSize: 'regular',
+    },
+    themeUpdatedAt: Timestamp.fromMillis(Date.now() - 86400e3),
+  }, { merge: true }));
+
+  // Updating only the display name keeps the existing theme/timestamp valid.
+  await assertSucceeds(updateDoc(doc(db(ORIG), 'users', ORIG.uid), {
+    displayName: 'איילה החדשה',
+  }));
+  const own = await assertSucceeds(getDoc(doc(db(ORIG), 'users', ORIG.uid)));
+  assert.equal(own.data().displayName, 'איילה החדשה');
+  assert.equal(own.data().themeSettings.preset, 'green');
 });
