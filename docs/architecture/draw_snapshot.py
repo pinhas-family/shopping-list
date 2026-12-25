@@ -74,7 +74,7 @@ def comp(x0, y0, x1, y1, title, lines, outline=BLUE, title_color=BLUE, fill=WHIT
     return cx
 
 # Title
-y = tc(W//2, 42, "תמונת מצב של המערכת", 60, DARK, bold=True)
+y = tc(W//2, 42, "ארכיטקטורת המערכת", 60, DARK, bold=True)
 tc(W//2, y+2, "רכיבים וחיבורים במבט אחד", 36, MID)
 
 # Phone / user (top centre)
