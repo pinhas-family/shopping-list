@@ -243,10 +243,35 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Per-user index (convenience only; membership docs are the authority).
+    // Per-user profile/preferences (membership docs remain the authority
+    // for shopping access). Theme settings live here so the website and
+    // installed PWA share the signed-in user's choice; only that user can
+    // read or change them, including admins reading someone else's theme.
+    function validThemeSettings(data) {
+      return !('themeSettings' in data) || (
+        data.themeSettings is map
+        && data.themeSettings.keys().hasOnly(
+             ['preset','primary','background','textSize'])
+        && data.themeSettings.preset in
+             ['blue','green','purple','dark','custom']
+        && data.themeSettings.primary is string
+        && data.themeSettings.primary.matches('^#[0-9a-fA-F]{6}$')
+        && data.themeSettings.background is string
+        && data.themeSettings.background.matches('^#[0-9a-fA-F]{6}$')
+        && data.themeSettings.textSize in ['regular','large','extra']
+      );
+    }
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && validThemeSettings(request.resource.data)
+        && (!('themeUpdatedAt' in request.resource.data)
+            || request.resource.data.themeUpdatedAt == request.time);
+      allow update: if signedIn() && request.auth.uid == uid
+        && validThemeSettings(request.resource.data)
+        && (!request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['themeUpdatedAt'])
+            || request.resource.data.themeUpdatedAt == request.time);
       allow list, delete: if false;
     }
 
