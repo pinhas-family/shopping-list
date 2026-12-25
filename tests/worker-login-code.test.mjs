@@ -1,0 +1,164 @@
+// One-time login code (no password): worker logic with in-memory store.
+// No network, no production access.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createLoginCode, redeemLoginCode, handleRequest, mintCustomToken,
+  normalizeLoginCode, LOGIN_CODE_MAX_ATTEMPTS,
+} from '../worker/reset-link-worker.js';
+
+const env = {
+  FIREBASE_PROJECT_ID: 'family-shopping-list-78e01',
+  ADMIN_EMAILS: 'ehud.pinhas2@gmail.com,talmor@pinhas.shoppinglist',
+  ALLOWED_ORIGIN: 'https://pinhas-shopping-react.pages.dev',
+  CONTINUE_URL: 'https://pinhas-shopping.pages.dev/reset.html',
+  LOGIN_CODE_PEPPER: 'test-pepper',
+};
+const ORIGIN = 'https://pinhas-shopping-react.pages.dev';
+const EMAIL = 'anava@klinger.shoppinglist';
+
+function memoryStore() {
+  const map = new Map();
+  return {
+    map,
+    async get(email) { return map.get(email) || null; },
+    async put(email, record) { map.set(email, { ...record }); },
+    async patch(email, partial) {
+      const cur = map.get(email); if (cur) map.set(email, { ...cur, ...partial });
+    },
+  };
+}
+
+function deps(store, nowMs = 1_000_000) {
+  return {
+    loginCodeStore: store,
+    nowMs: () => nowMs,
+    lookupUserUid: async (email) => (email === EMAIL ? 'uid-anava' : null),
+    mintCustomToken: async (uid) => 'custom-token-for-' + uid,
+    rateLimited: () => false,
+  };
+}
+
+test('admin creates a code; only a hash is stored; redeem signs in same account', async () => {
+  const store = memoryStore();
+  const { code, expiresAtMs } = await createLoginCode(EMAIL, env, deps(store), 'admin-uid');
+  assert.match(code, /^\d{8}$/);
+  assert.ok(expiresAtMs > 1_000_000);
+  const record = store.map.get(EMAIL);
+  assert.ok(record.codeHash && !record.codeHash.includes(code));
+  assert.equal(record.used, false);
+  const { token } = await redeemLoginCode(EMAIL, code, env, deps(store));
+  assert.equal(token, 'custom-token-for-uid-anava');
+});
+
+test('used code is rejected on second use', async () => {
+  const store = memoryStore();
+  const { code } = await createLoginCode(EMAIL, env, deps(store), 'admin-uid');
+  await redeemLoginCode(EMAIL, code, env, deps(store));
+  await assert.rejects(redeemLoginCode(EMAIL, code, env, deps(store)), /bad_code/);
+});
+
+test('wrong code is rejected and attempts burn the code', async () => {
+  const store = memoryStore();
+  const { code } = await createLoginCode(EMAIL, env, deps(store), 'admin-uid');
+  const wrong = code === '00000000' ? '11111111' : '00000000';
+  for (let i = 0; i < LOGIN_CODE_MAX_ATTEMPTS; i++) {
+    await assert.rejects(redeemLoginCode(EMAIL, wrong, env, deps(store)), /bad_code/);
+  }
+  assert.equal(store.map.get(EMAIL).used, true);
+  await assert.rejects(redeemLoginCode(EMAIL, code, env, deps(store)), /bad_code/);
+});
+
+test('expired code is rejected', async () => {
+  const store = memoryStore();
+  const { code } = await createLoginCode(EMAIL, env, deps(store, 1_000_000), 'admin-uid');
+  const later = 1_000_000 + 49 * 3600_000;
+  await assert.rejects(redeemLoginCode(EMAIL, code, env, deps(store, later)), /bad_code/);
+});
+
+test('code for unknown account cannot be created; malformed code rejected', async () => {
+  const store = memoryStore();
+  await assert.rejects(
+    createLoginCode('nobody@klinger.shoppinglist', env, deps(store), 'admin-uid'),
+    /user_not_found/);
+  assert.equal(normalizeLoginCode('1234 5678'), '12345678');
+  assert.equal(normalizeLoginCode('123'), null);
+  await assert.rejects(redeemLoginCode(EMAIL, 'abc', env, deps(store)), /bad_code/);
+});
+
+function req(path, body, headers = {}) {
+  return new Request('https://worker.example' + path, {
+    method: 'POST',
+    headers: { origin: ORIGIN, 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+test('only an admin can create a code through the worker', async () => {
+  const store = memoryStore();
+  const base = deps(store);
+  const asAdmin = {
+    ...base,
+    verifyIdToken: async () => ({ sub: 'admin-uid', email: 'ehud.pinhas2@gmail.com' }),
+  };
+  const ok = await handleRequest(
+    req('/login-code/create', { email: EMAIL }, { authorization: 'Bearer x' }), env, asAdmin);
+  assert.equal(ok.status, 200);
+  assert.match((await ok.json()).code, /^\d{8}$/);
+
+  const asMember = {
+    ...base,
+    verifyIdToken: async () => ({ sub: 'u9', email: EMAIL }),
+  };
+  const denied = await handleRequest(
+    req('/login-code/create', { email: EMAIL }, { authorization: 'Bearer x' }), env, asMember);
+  assert.equal(denied.status, 403);
+
+  const noToken = await handleRequest(
+    req('/login-code/create', { email: EMAIL }), env,
+    { ...base, verifyIdToken: async () => { throw new Error('bad'); } });
+  assert.equal(noToken.status, 401);
+});
+
+test('redeem endpoint needs no password and rejects wrong code / foreign origin', async () => {
+  const store = memoryStore();
+  const { code } = await createLoginCode(EMAIL, env, deps(store), 'admin-uid');
+  const ok = await handleRequest(
+    req('/login-code/redeem', { email: EMAIL, code }), env, deps(store));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).token, 'custom-token-for-uid-anava');
+
+  const wrong = await handleRequest(
+    req('/login-code/redeem', { email: EMAIL, code: '99999999' }), env, deps(store));
+  assert.equal(wrong.status, 401);
+
+  const foreign = await handleRequest(
+    req('/login-code/redeem', { email: EMAIL, code }, { origin: 'https://evil.example' }),
+    env, deps(store));
+  assert.equal(foreign.status, 403);
+});
+
+test('custom token is a signed JWT carrying the existing uid', async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['sign', 'verify']);
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', pair.privateKey);
+  const pem = '-----BEGIN PRIVATE KEY-----\n' +
+    Buffer.from(pkcs8).toString('base64').replace(/(.{64})/g, '$1\n') +
+    '\n-----END PRIVATE KEY-----\n';
+  const tokenEnv = {
+    ...env,
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+      client_email: 'sa@example.iam.gserviceaccount.com', private_key: pem,
+    }),
+  };
+  const token = await mintCustomToken('uid-anava', tokenEnv, { now: () => 1_700_000_000 });
+  const [head, body, sig] = token.split('.');
+  const payload = JSON.parse(Buffer.from(body, 'base64url').toString());
+  assert.equal(payload.uid, 'uid-anava');
+  assert.equal(payload.iss, 'sa@example.iam.gserviceaccount.com');
+  const ok = await crypto.subtle.verify(
+    'RSASSA-PKCS1-v1_5', pair.publicKey,
+    Buffer.from(sig, 'base64url'), new TextEncoder().encode(`${head}.${body}`));
+  assert.equal(ok, true);
+});

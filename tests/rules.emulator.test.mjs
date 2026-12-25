@@ -308,3 +308,17 @@ test('membership and invite discovery only for self', async () => {
     collectionGroup(db(OUTSIDER), 'invites'),
     where('emailLower', '==', invitee.email))));
 });
+
+test('member changes only own displayName; loginCodes blocked for clients', async () => {
+  const d = db(ORIG);
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ORIG.uid), { displayName: 'איילה' }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ADMIN.uid), { displayName: 'אחר' }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ORIG.uid), { role: 'owner' }));
+  await assertFails(getDoc(doc(d, 'loginCodes', ORIG.email)));
+  await assertFails(setDoc(doc(d, 'loginCodes', ORIG.email), { codeHash: 'x' }));
+  const a = db(ADMIN);
+  await assertFails(getDoc(doc(a, 'loginCodes', ORIG.email)));
+});

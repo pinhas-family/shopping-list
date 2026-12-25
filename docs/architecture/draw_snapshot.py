@@ -86,7 +86,7 @@ zone(50, 470, 525, 1120, "Firebase", ZONE_FB, AMBER)
 
 # Components inside zones
 comp(590, 530, 995, 725, "Cloudflare Pages", ["אפליקציית React", "המסך והכתובת למשפחה"])
-comp(590, 845, 995, 1060, "Cloudflare Worker", ["שרת קטן למנהלים", "איפוס סיסמה · יצירת חשבון"])
+comp(590, 845, 995, 1060, "Cloudflare Worker", ["שרת קטן למנהלים", "קוד כניסה · איפוס · יצירת חשבון"])
 comp(85, 530, 490, 725, "Firebase Auth", ["כניסה למשתמשים", "שם כניסה וסיסמה"], outline=AMBER, title_color=AMBER)
 comp(85, 845, 490, 1060, "Firestore", ["רשימות והיסטוריה · פרטיות"], outline=AMBER, title_color=AMBER)
 
@@ -109,7 +109,7 @@ arrow([(700, 725), (700, 790), (490, 920)], both=True)
 label(675, 792, "רשימות וסנכרון", size=27)
 # Worker <-> Auth (reset/create), elbow up on the left side of worker
 arrow([(590, 900), (540, 900), (540, 660), (490, 660)], both=True)
-label(468, 792, "איפוס ויצירה", size=26)
+label(468, 792, "קוד, איפוס ויצירה", size=26)
 # Pages <-> Worker (admin request), short vertical inside Cloudflare
 arrow([(880, 725), (880, 845)], both=True)
 label(905, 785, "בקשת מנהל", size=26)
