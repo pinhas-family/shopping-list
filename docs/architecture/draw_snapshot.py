@@ -3,7 +3,7 @@
 import os
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1080, 1580
+W, H = 1080, 1880
 BG = (243, 247, 252)
 BLUE = (31, 111, 208)
 DARK = (18, 52, 96)
@@ -65,12 +65,12 @@ def zone(x0, y0, x1, y1, title, fill, outline):
     d.rounded_rectangle([cx-w/2, y0-30, cx+w/2, y0+30], radius=30, fill=outline)
     d.text((cx, y0), title, font=f, fill=WHITE, anchor="mm", direction="rtl", language="he")
 
-def comp(x0, y0, x1, y1, title, lines, outline=BLUE, title_color=BLUE, fill=WHITE):
+def comp(x0, y0, x1, y1, title, lines, outline=BLUE, title_color=BLUE, fill=WHITE, title_size=42, line_size=33):
     d.rounded_rectangle([x0, y0, x1, y1], radius=30, fill=fill, outline=outline, width=4)
     cx = (x0+x1)//2
-    y = tc(cx, y0+20, title, 42, title_color, bold=True)
+    y = tc(cx, y0+20, title, title_size, title_color, bold=True)
     for line in lines:
-        y = tc(cx, y+2, line, 33, DARK)
+        y = tc(cx, y+2, line, line_size, DARK)
     return cx
 
 # Title
@@ -86,7 +86,7 @@ zone(50, 470, 525, 1120, "Firebase", ZONE_FB, AMBER)
 
 # Components inside zones
 comp(590, 530, 995, 725, "Cloudflare Pages", ["אפליקציית React", "המסך והכתובת למשפחה"])
-comp(590, 845, 995, 1060, "Cloudflare Worker", ["שרת קטן למנהלים", "קוד כניסה · איפוס · יצירת חשבון"])
+comp(590, 845, 995, 1060, "Cloudflare Worker", ["שרת קטן למנהלים", "קוד כניסה · איפוס · יצירת חשבון"], line_size=30)
 comp(85, 530, 490, 725, "Firebase Auth", ["כניסה למשתמשים", "שם כניסה וסיסמה"], outline=AMBER, title_color=AMBER)
 comp(85, 845, 490, 1060, "Firestore", ["רשימות והיסטוריה · פרטיות"], outline=AMBER, title_color=AMBER)
 
@@ -114,14 +114,22 @@ label(468, 792, "קוד, איפוס ויצירה", size=26)
 arrow([(880, 725), (880, 845)], both=True)
 label(905, 785, "בקשת מנהל", size=26)
 
-# GitHub (bottom centre)
-comp(300, 1210, 780, 1385, "GitHub", ["קוד · תיעוד · בדיקות"], outline=MID, title_color=MID)
-arrow([(760, 1280), (1055, 1280), (1055, 625), (995, 625)], both=False, color=MID)
-label(905, 1210, "פרסום באישור", size=28)
+# GitHub + CI/CD (bottom)
+comp(50, 1210, 300, 1405, "GitHub", ["קוד · תיעוד"], outline=MID, title_color=MID, title_size=38)
+comp(335, 1210, 725, 1405, "CI · GitHub Actions", ["טסטים · חוקי פרטיות", "בדיקה לפני פרסום"], outline=GREEN, title_color=GREEN, title_size=34, line_size=30)
+comp(760, 1210, 1030, 1405, "CD · פרסום ידני", ["רק באישור אהוד", "לא אוטומטי"], outline=AMBER, title_color=AMBER, title_size=34, line_size=30)
+arrow([(300, 1305), (335, 1305)], both=False, color=MID)
+arrow([(725, 1305), (760, 1305)], both=False, color=GREEN)
+label(742, 1435, "ירוק", size=24)
+# Manual deploy up the right edge to Cloudflare Pages
+arrow([(1030, 1305), (1055, 1305), (1055, 625), (995, 625)], both=False, color=AMBER)
+label(700, 1470, "פרסום ידני ל־Cloudflare Pages", size=28)
+tc(W//2, 1525, "אין פרסום אוטומטי לייצור", 36, AMBER, bold=True)
+comp(100, 1600, 980, 1720, "סדר העבודה", ["תצוגה מקדימה ← בדיקת אהוד ← אישור ← פרסום"], outline=MID, title_color=MID, title_size=36, line_size=30)
 
 # Footer
-d.rounded_rectangle([60, 1440, W-60, 1540], radius=30, fill=GREEN)
-tc(W//2, 1464, "הכול חינם · Cloudflare מציג · Firebase שומר", 37, WHITE, bold=True)
+d.rounded_rectangle([60, 1740, W-60, 1840], radius=30, fill=GREEN)
+tc(W//2, 1764, "הכול חינם · Cloudflare מציג · Firebase שומר", 37, WHITE, bold=True)
 
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "system-snapshot.png")
