@@ -3,7 +3,7 @@
 import os
 from PIL import Image, ImageDraw, ImageFont
 
-W, H = 1080, 1880
+W, H = 1080, 2180
 BG = (243, 247, 252)
 BLUE = (31, 111, 208)
 DARK = (18, 52, 96)
@@ -114,22 +114,30 @@ label(468, 792, "קוד, איפוס ויצירה", size=26)
 arrow([(880, 725), (880, 845)], both=True)
 label(905, 785, "בקשת מנהל", size=26)
 
+# Chat + Issues (tasks)
+comp(590, 1190, 1030, 1385, "צ'אט רשימת הקניות", ["אהוד · החלטות · בדיקה"], outline=MID, title_color=MID, title_size=36, line_size=30)
+comp(50, 1190, 555, 1385, "GitHub Issues", ["משימות · בקשות פיצ'ר · באגים", "PRD קצר · סטטוס"], outline=GREEN, title_color=GREEN, title_size=38, line_size=29)
+arrow([(590, 1285), (555, 1285)], both=True, color=GREEN)
+label(572, 1245, "כרטיסים", size=24)
+
 # GitHub + CI/CD (bottom)
-comp(50, 1210, 300, 1405, "GitHub", ["קוד · תיעוד"], outline=MID, title_color=MID, title_size=38)
-comp(335, 1210, 725, 1405, "CI · GitHub Actions", ["טסטים · חוקי פרטיות", "בדיקה לפני פרסום"], outline=GREEN, title_color=GREEN, title_size=34, line_size=30)
-comp(760, 1210, 1030, 1405, "CD · פרסום ידני", ["רק באישור אהוד", "לא אוטומטי"], outline=AMBER, title_color=AMBER, title_size=34, line_size=30)
-arrow([(300, 1305), (335, 1305)], both=False, color=MID)
-arrow([(725, 1305), (760, 1305)], both=False, color=GREEN)
-label(742, 1435, "ירוק", size=24)
+comp(50, 1460, 300, 1655, "GitHub", ["קוד · תיעוד"], outline=MID, title_color=MID, title_size=38)
+comp(335, 1460, 725, 1655, "CI · GitHub Actions", ["טסטים · חוקי פרטיות", "בדיקה לפני פרסום"], outline=GREEN, title_color=GREEN, title_size=34, line_size=30)
+comp(760, 1460, 1030, 1655, "CD · פרסום ידני", ["רק באישור אהוד", "לא אוטומטי"], outline=AMBER, title_color=AMBER, title_size=34, line_size=30)
+arrow([(300, 1555), (335, 1555)], both=False, color=MID)
+arrow([(725, 1555), (760, 1555)], both=False, color=GREEN)
+arrow([(300, 1385), (300, 1460)], both=True, color=GREEN)
+label(300, 1422, "משימה לקוד", size=24)
+label(742, 1685, "ירוק", size=24)
 # Manual deploy up the right edge to Cloudflare Pages
-arrow([(1030, 1305), (1055, 1305), (1055, 625), (995, 625)], both=False, color=AMBER)
-label(700, 1470, "פרסום ידני ל־Cloudflare Pages", size=28)
-tc(W//2, 1525, "אין פרסום אוטומטי לייצור", 36, AMBER, bold=True)
-comp(100, 1600, 980, 1720, "סדר העבודה", ["תצוגה מקדימה ← בדיקת אהוד ← אישור ← פרסום"], outline=MID, title_color=MID, title_size=36, line_size=30)
+arrow([(1030, 1555), (1055, 1555), (1055, 625), (995, 625)], both=False, color=AMBER)
+label(700, 1720, "פרסום ידני ל־Cloudflare Pages", size=28)
+tc(W//2, 1775, "אין פרסום אוטומטי לייצור", 36, AMBER, bold=True)
+comp(100, 1850, 980, 1970, "סדר העבודה", ["כרטיס ← תצוגה מקדימה ← בדיקה ← אישור ← פרסום"], outline=MID, title_color=MID, title_size=36, line_size=29)
 
 # Footer
-d.rounded_rectangle([60, 1740, W-60, 1840], radius=30, fill=GREEN)
-tc(W//2, 1764, "הכול חינם · Cloudflare מציג · Firebase שומר", 37, WHITE, bold=True)
+d.rounded_rectangle([60, 2010, W-60, 2110], radius=30, fill=GREEN)
+tc(W//2, 2034, "הכול חינם · Cloudflare מציג · Firebase שומר", 37, WHITE, bold=True)
 
 here = os.path.dirname(os.path.abspath(__file__))
 out = os.path.join(here, "system-snapshot.png")
