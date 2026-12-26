@@ -1,0 +1,28 @@
+name: בקשת פיצ'ר
+title: "[פיצ'ר] "
+description: בקשת פיצ'ר עם PRD קצר
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: מה רוצים?, description: במשפט אחד פשוט}
+    validations: {required: true}
+  - type: textarea
+    id: who-why
+    attributes: {label: למי ולמה?, description: מי ישתמש ומה זה יחסוך}
+    validations: {required: true}
+  - type: textarea
+    id: not
+    attributes: {label: מה לא בונים?, description: גבולות כדי לא לסבך}
+  - type: textarea
+    id: done
+    attributes: {label: איך יודעים שזה עובד?, description: בדיקה פשוטה בטלפון + טסט פונקציונליות}
+    validations: {required: true}
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: כללים
+      options:
+        - {label: חינם תמיד, בלי חיוב}
+        - {label: פרטיות משקי בית נשמרת}
+        - {label: תצוגה מקדימה ובדיקת אהוד לפני פרסום}

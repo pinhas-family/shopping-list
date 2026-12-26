@@ -1,0 +1,19 @@
+name: באג
+title: "[באג] "
+description: משהו לא עובד
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: מה קרה?, description: מה ראית על המסך}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: מה היה צריך לקרות?}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: איך מגיעים לזה?, description: צעדים קצרים, אפשר צילום מסך בלי סיסמאות וקודים}
+  - type: input
+    id: where
+    attributes: {label: איפה?, description: אתר או אפליקציה מותקנת, איזה מסך}
