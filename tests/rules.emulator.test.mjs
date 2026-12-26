@@ -9,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, collectionGroup, query, where, getDocs,
-  writeBatch, serverTimestamp, Timestamp,
+  writeBatch, serverTimestamp, Timestamp, deleteField,
 } from 'firebase/firestore';
 
 let env;
@@ -89,6 +89,20 @@ async function seed() {
       { deleted: true, deletedAt: Date.now(), deletedBy: ORIG.email });
     await item('new-home', 'daughter-item', DAUGHTER);
     await item('new-home', 'husband-item', HUSBAND);
+    // Feature-request fixtures (issue #4): one discussion per household.
+    for (const [hid, creator] of [['pinhas', ORIG], ['new-home', DAUGHTER]]) {
+      await setDoc(doc(d, 'households', hid, 'featureRequests', 'req1'), {
+        title: 'חיפוש ברשימה', body: '', status: 'discussion', votes: {},
+        createdBy: creator.email, createdByUid: creator.uid,
+        createdByName: 'מבקש', createdAt: Timestamp.now(),
+      });
+      await setDoc(doc(d, 'households', hid, 'featureRequests', 'req1',
+        'comments', 'c1'), {
+        text: 'רעיון טוב', createdBy: creator.email,
+        createdByUid: creator.uid, createdByName: 'מבקש',
+        createdAt: Timestamp.now(),
+      });
+    }
     await setDoc(doc(d, 'items', 'legacy1'), { text: 'לחם' });
     await setDoc(doc(d, 'items', 'legacy-orig'), {
       text: 'גבינה', createdBy: ORIG.email, createdByUid: ORIG.uid,
@@ -491,4 +505,69 @@ test('theme settings: invalid values blocked, display name update preserved', as
   const own = await assertSucceeds(getDoc(doc(db(ORIG), 'users', ORIG.uid)));
   assert.equal(own.data().displayName, 'איילה החדשה');
   assert.equal(own.data().themeSettings.preset, 'green');
+});
+test('feature requests: household-only discussion, comments and votes', async () => {
+  const orig = db(ORIG);
+  const req = (d, hid) => doc(d, 'households', hid, 'featureRequests', 'req1');
+  // Own household: read request + comments, create, comment, vote.
+  await assertSucceeds(getDoc(req(orig, 'pinhas')));
+  await assertSucceeds(getDocs(collection(orig,
+    'households', 'pinhas', 'featureRequests', 'req1', 'comments')));
+  await assertSucceeds(setDoc(doc(orig,
+    'households', 'pinhas', 'featureRequests', 'req-orig'), {
+    title: 'שיתוף בוואטסאפ', body: '', status: 'discussion', votes: {},
+    createdBy: ORIG.email, createdByUid: ORIG.uid, createdByName: 'איילה',
+    createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(setDoc(doc(orig,
+    'households', 'pinhas', 'featureRequests', 'req1', 'comments', 'c-orig'), {
+    text: 'מסכימה', createdBy: ORIG.email, createdByUid: ORIG.uid,
+    createdByName: 'איילה', createdAt: serverTimestamp(),
+  }));
+  // Vote, change it, remove it.
+  await assertSucceeds(updateDoc(req(orig, 'pinhas'),
+    { [`votes.${ORIG.uid}`]: 1 }));
+  await assertSucceeds(updateDoc(req(orig, 'pinhas'),
+    { [`votes.${ORIG.uid}`]: -1 }));
+  await assertSucceeds(updateDoc(req(orig, 'pinhas'),
+    { [`votes.${ORIG.uid}`]: deleteField() }));
+  // Cannot vote for someone else or with an invalid value.
+  await assertFails(updateDoc(req(orig, 'pinhas'),
+    { [`votes.${ADMIN.uid}`]: 1 }));
+  await assertFails(updateDoc(req(orig, 'pinhas'),
+    { [`votes.${ORIG.uid}`]: 5 }));
+  // Other household: no read, list, create, comment or vote.
+  await assertFails(getDoc(req(orig, 'new-home')));
+  await assertFails(getDocs(collection(orig,
+    'households', 'new-home', 'featureRequests')));
+  await assertFails(getDocs(collection(orig,
+    'households', 'new-home', 'featureRequests', 'req1', 'comments')));
+  await assertFails(updateDoc(req(orig, 'new-home'),
+    { [`votes.${ORIG.uid}`]: 1 }));
+  await assertFails(setDoc(doc(orig,
+    'households', 'new-home', 'featureRequests', 'req1', 'comments', 'evil'), {
+    text: 'x', createdBy: ORIG.email, createdByUid: ORIG.uid,
+    createdByName: 'איילה', createdAt: serverTimestamp(),
+  }));
+});
+
+test('feature requests: only a manager-member decides transfer', async () => {
+  const decision = (u) => ({
+    status: 'approved', decidedByUid: u.uid, decidedAt: serverTimestamp(),
+  });
+  // Regular member cannot decide, even in their own household.
+  await assertFails(updateDoc(
+    doc(db(ORIG), 'households', 'pinhas', 'featureRequests', 'req1'),
+    decision(ORIG)));
+  // Manager who is a member of this household can decide.
+  await assertSucceeds(updateDoc(
+    doc(db(ADMIN), 'households', 'pinhas', 'featureRequests', 'req1'),
+    decision(ADMIN)));
+  // Manager who is NOT a member cannot even read the other household's
+  // discussion, let alone decide it (privacy unchanged).
+  await assertFails(getDoc(
+    doc(db(ADMIN), 'households', 'new-home', 'featureRequests', 'req1')));
+  await assertFails(updateDoc(
+    doc(db(ADMIN), 'households', 'new-home', 'featureRequests', 'req1'),
+    decision(ADMIN)));
 });
