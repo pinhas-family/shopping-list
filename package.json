@@ -3,13 +3,18 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs tests/duplicate-merge.test.mjs tests/worker-login-code.test.mjs tests/worker-recovery-email.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-shopping-list \"node --test tests/rules.emulator.test.mjs tests/migration.emulator.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-shopping-list \"node --test tests/rules.emulator.test.mjs tests/migration.emulator.test.mjs\"",
+    "lint": "eslint .",
+    "audit": "npm audit --audit-level=high"
   },
   "type": "module",
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@firebase/rules-unit-testing": "^6.0.0",
+    "eslint": "^10.17.0",
     "firebase": "^13.5.1",
     "firebase-tools": "^16.0.0",
+    "globals": "^17.15.1",
     "wrangler": "^4.175.0"
   }
 }
