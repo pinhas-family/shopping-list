@@ -83,10 +83,19 @@ service cloud.firestore {
         && request.resource.data.deletedAt == 0;
     }
 
-    // Admin registry: a user may read only their own admin doc (like pilot).
+    // Admin registry (issue #15): only a global admin may grant or
+    // remove global-admin status, and never for themselves (so the
+    // acting admin always remains; the last admin cannot be removed
+    // here). A household manager has no access to this registry.
     match /admins/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list, create, update, delete: if false; // managed via Console only
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow create, update: if isAdmin()
+        && request.auth.uid != uid
+        && request.resource.data.keys().hasOnly(['active','minAuthTime'])
+        && request.resource.data.active is bool
+        && request.resource.data.minAuthTime is int
+        && request.resource.data.minAuthTime >= 0;
+      allow list, delete: if false; // deactivate via active:false
     }
 
     // Unique household names: doc id = normalized name. Firestore `create`
@@ -137,8 +146,13 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time);
         // A member may change only their own display name, or stamp
         // only their own presence (issue #11, management screen).
-        allow update: if isAdmin()
-          || (isOwner(hid)
+        // Permission changes (issue #15): a global admin may change
+        // member/owner in any household; a household manager only in
+        // their own household. Neither changes their own role here.
+        // Global-admin status itself lives in admins/{uid} above and
+        // only a global admin may change it.
+        allow update: if ((isAdmin() || isOwner(hid))
+              && request.auth.uid != uid
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['role','active','displayName'])
               && request.resource.data.get('role','member') in ['member','owner']

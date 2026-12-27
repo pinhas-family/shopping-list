@@ -6,7 +6,8 @@
 //
 // Secrets come ONLY from Worker environment secrets (wrangler secret put):
 //   FIREBASE_SERVICE_ACCOUNT_JSON  - service-account JSON (server secret)
-//   ADMIN_EMAILS                   - global admin allowlist (Ehud only).
+//   ADMIN_EMAILS                   - bootstrap global-admin fallback;
+//                                    admins/{uid} is the live registry.
 //                                    A household manager (owner role) is
 //                                    authorized per household instead, via
 //                                    their own ID token + Firestore rules.
@@ -98,6 +99,7 @@ function firestoreField(fields, name) {
   if ('stringValue' in f) return f.stringValue;
   if ('booleanValue' in f) return f.booleanValue;
   if ('timestampValue' in f) return f.timestampValue;
+  if ('integerValue' in f) return Number(f.integerValue);
   return undefined;
 }
 async function firestoreGetAsUser(path, token, env, deps) {
@@ -109,6 +111,31 @@ async function firestoreGetAsUser(path, token, env, deps) {
         'x-goog-user-project': env.FIREBASE_PROJECT_ID } });
   if (!res.ok) return null;
   return res.json();
+}
+// Global-admin status (issue #15) is the admins/{uid} registry, checked
+// with the caller's own token (rules allow reading your own doc), so a
+// newly granted admin works in the Worker too and a removed admin stops
+// working. ADMIN_EMAILS is only a bootstrap fallback when no registry
+// doc exists yet; an existing inactive doc wins over the allowlist.
+export async function isGlobalAdmin(payload, token, env, deps = {}) {
+  if (!payload?.sub || !token) return false;
+  const fetchFn = deps.fetch || fetch;
+  let res;
+  try {
+    res = await fetchFn(
+      `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}` +
+      `/databases/(default)/documents/admins/${payload.sub}`,
+      { headers: { authorization: 'Bearer ' + token,
+          'x-goog-user-project': env.FIREBASE_PROJECT_ID } });
+  } catch { return false; }
+  if (res.status === 404) return isAdminPayload(payload, env);
+  if (!res.ok) return false;
+  const data = await res.json().catch(() => null);
+  if (!data) return false;
+  const minAuthTime = firestoreField(data.fields, 'minAuthTime');
+  return firestoreField(data.fields, 'active') === true &&
+    Number.isInteger(minAuthTime) &&
+    Number(payload.auth_time || 0) >= minAuthTime;
 }
 export async function isHouseholdManager(payload, token, householdId, env, deps = {}) {
   if (!payload?.sub || !token || !/^[A-Za-z0-9_-]{1,128}$/.test(String(householdId || ''))) {
@@ -136,7 +163,7 @@ export async function targetInHousehold(token, householdId, email, env, deps = {
   return false;
 }
 export async function authorizeManagement(payload, token, path, body, env, deps = {}) {
-  if (isAdminPayload(payload, env)) return true;
+  if (await (deps.isGlobalAdmin || isGlobalAdmin)(payload, token, env, deps)) return true;
   const householdId = String(body?.householdId || '');
   if (!(deps.isHouseholdManager || isHouseholdManager)(
         payload, token, householdId, env, deps)) return false;

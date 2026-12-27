@@ -90,7 +90,8 @@ function req(body, headers = {}) {
   });
 }
 const adminDeps = {
-  verifyIdToken: async () => ({ sub: 'admin-uid', email: 'ehud.pinhas2@gmail.com' }),
+  fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+  verifyIdToken: async () => ({ sub: 'admin-uid', email: 'ehud.pinhas2@gmail.com', auth_time: 10 }),
   generateResetLink: async (email) =>
     `https://example.test/reset?mode=resetPassword&oobCode=CODE&email=${email}`,
   rateLimited: () => false,

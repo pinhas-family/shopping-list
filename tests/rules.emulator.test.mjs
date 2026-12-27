@@ -664,3 +664,76 @@ test('regular member cannot manage household or decide requests', async () => {
     doc(d, 'households', 'new-home', 'members', DAUGHTER.uid),
     { role: 'member' }));
 });
+
+// Issue #15: permission changes for existing members. A global admin
+// changes member/owner anywhere and is the ONLY one who may grant or
+// remove global-admin status. A household manager changes member/owner
+// only in their own household. Nobody changes their own role here.
+test('permission changes: admin vs household manager vs member', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await updateDoc(doc(d, 'households', 'new-home'), { active: true });
+    await updateDoc(doc(d, 'households', 'new-home', 'members', HUSBAND.uid),
+      { active: true, role: 'member' });
+    await updateDoc(doc(d, 'households', 'new-home', 'members', DAUGHTER.uid),
+      { active: true, role: 'owner' });
+    await updateDoc(doc(d, 'households', 'pinhas', 'members', ORIG.uid),
+      { active: true, role: 'member' });
+  });
+  const admin = db(ADMIN);
+  const manager = db(DAUGHTER); // owner of new-home only
+  const member = db(HUSBAND); // regular member of new-home
+
+  // Household manager: member -> owner in own household works.
+  await assertSucceeds(updateDoc(
+    doc(manager, 'households', 'new-home', 'members', HUSBAND.uid),
+    { role: 'owner' }));
+  await assertSucceeds(updateDoc(
+    doc(manager, 'households', 'new-home', 'members', HUSBAND.uid),
+    { role: 'member' }));
+  // ...but not in another household, not for themselves, and never
+  // global-admin status for anyone (including themselves).
+  await assertFails(updateDoc(
+    doc(manager, 'households', 'pinhas', 'members', ORIG.uid),
+    { role: 'owner' }));
+  await assertFails(updateDoc(
+    doc(manager, 'households', 'new-home', 'members', DAUGHTER.uid),
+    { role: 'member' }));
+  await assertFails(setDoc(doc(manager, 'admins', HUSBAND.uid),
+    { active: true, minAuthTime: 0 }));
+  await assertFails(setDoc(doc(manager, 'admins', DAUGHTER.uid),
+    { active: true, minAuthTime: 0 }));
+  await assertFails(getDoc(doc(manager, 'admins', ADMIN.uid)));
+
+  // Regular member changes nobody's permission.
+  await assertFails(updateDoc(
+    doc(member, 'households', 'new-home', 'members', HUSBAND.uid),
+    { role: 'owner' }));
+  await assertFails(setDoc(doc(member, 'admins', HUSBAND.uid),
+    { active: true, minAuthTime: 0 }));
+
+  // Global admin: member/owner in any household, grant and remove
+  // global admin, read the registry. Never their own role/admin doc.
+  await assertSucceeds(updateDoc(
+    doc(admin, 'households', 'new-home', 'members', HUSBAND.uid),
+    { role: 'owner' }));
+  await assertSucceeds(setDoc(doc(admin, 'admins', HUSBAND.uid),
+    { active: true, minAuthTime: 0 }));
+  await assertSucceeds(getDoc(doc(admin, 'admins', HUSBAND.uid)));
+  await assertSucceeds(updateDoc(doc(admin, 'admins', HUSBAND.uid),
+    { active: false }));
+  await assertFails(updateDoc(
+    doc(admin, 'households', 'pinhas', 'members', ADMIN.uid),
+    { role: 'member' }));
+  await assertFails(updateDoc(doc(admin, 'admins', ADMIN.uid),
+    { active: false }));
+  await assertFails(setDoc(doc(admin, 'admins', ORIG.uid),
+    { active: true, minAuthTime: 0, extra: 'no' }));
+
+  // Restore fixtures for any later run in the same emulator.
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await updateDoc(doc(d, 'households', 'new-home', 'members', HUSBAND.uid),
+      { role: 'member' });
+  });
+});

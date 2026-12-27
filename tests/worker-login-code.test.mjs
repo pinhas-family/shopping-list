@@ -99,7 +99,8 @@ test('only an admin can create a code through the worker', async () => {
   const base = deps(store);
   const asAdmin = {
     ...base,
-    verifyIdToken: async () => ({ sub: 'admin-uid', email: 'ehud.pinhas2@gmail.com' }),
+    fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    verifyIdToken: async () => ({ sub: 'admin-uid', email: 'ehud.pinhas2@gmail.com', auth_time: 10 }),
   };
   const ok = await handleRequest(
     req('/login-code/create', { email: EMAIL }, { authorization: 'Bearer x' }), env, asAdmin);
@@ -213,4 +214,33 @@ test('talmor is not a global admin; ehud is', async () => {
   const ehudOnly = { ...env, ADMIN_EMAILS: 'ehud.pinhas2@gmail.com' };
   assert.equal(isAdminPayload({ email: 'ehud.pinhas2@gmail.com' }, ehudOnly), true);
   assert.equal(isAdminPayload({ email: 'talmor@pinhas.shoppinglist' }, ehudOnly), false);
+});
+
+
+// Issue #15: admins/{uid} is the live global-admin registry in the
+// Worker. Granting works for a new admin; removing stops even an
+// ADMIN_EMAILS bootstrap address. Household managers stay scoped.
+test('granted global admin works in worker; removed admin does not', async () => {
+  const { isGlobalAdmin, authorizeManagement } =
+    await import('../worker/reset-link-worker.js');
+  const adminDoc = (active) => async () => ({
+    ok: true, status: 200,
+    json: async () => ({ fields: {
+      active: { booleanValue: active },
+      minAuthTime: { integerValue: '0' },
+    } }),
+  });
+  const granted = { sub: 'new-admin', email: 'new@example.com', auth_time: 10 };
+  assert.equal(await isGlobalAdmin(granted, 'tok', env, { fetch: adminDoc(true) }), true);
+  assert.equal(await authorizeManagement(
+    granted, 'tok', '/login-code/create',
+    { email: EMAIL, householdId: 'any-home' }, env, { fetch: adminDoc(true) }), true);
+  const removed = { sub: 'old-admin', email: 'ehud.pinhas2@gmail.com', auth_time: 10 };
+  assert.equal(await isGlobalAdmin(removed, 'tok', env, { fetch: adminDoc(false) }), false);
+  // No registry doc yet: bootstrap allowlist still applies.
+  const notFound = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  assert.equal(await isGlobalAdmin(removed, 'tok', env, { fetch: notFound }), true);
+  assert.equal(await isGlobalAdmin(
+    { sub: 'x', email: 'stranger@example.com', auth_time: 10 },
+    'tok', env, { fetch: notFound }), false);
 });
