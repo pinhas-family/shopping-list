@@ -337,9 +337,11 @@ test('delete permission: own only, manager-member all, non-member blocked', asyn
   // Manager who is NOT a member of new-home stays blocked (privacy).
   await assertFails(soft(ADMIN, 'new-home', 'daughter-item'));
   await assertFails(deleteDoc(doc(db(ADMIN), 'households', 'new-home', 'items', 'husband-item')));
-  // Inside new-home each deletes only their own.
-  await assertFails(soft(DAUGHTER, 'new-home', 'husband-item'));
-  await assertSucceeds(soft(HUSBAND, 'new-home', 'husband-item'));
+  // Issue #14: the household manager (DAUGHTER, owner) deletes another
+  // member's item in her own household; a regular member still cannot
+  // delete someone else's item there.
+  await assertFails(soft(HUSBAND, 'new-home', 'daughter-item'));
+  await assertSucceeds(soft(DAUGHTER, 'new-home', 'husband-item'));
   // Outsider / signed-out blocked.
   await assertFails(soft(OUTSIDER, 'pinhas', 'admin-item-hard'));
   await assertFails(deleteDoc(doc(db(null), 'households', 'pinhas', 'items', 'admin-item-hard')));
@@ -621,8 +623,13 @@ test('household manager manages own household only', async () => {
   await assertFails(batch.commit());
   // Manager deletes another member's item in own household, and decides
   // a feature request there; neither works in the other household.
+  await assertSucceeds(setDoc(
+    doc(db(HUSBAND), 'households', 'new-home', 'items', 'husband-item-2'), {
+      text: 'חלב', listId: 'main', createdByUid: HUSBAND.uid,
+      createdAt: Timestamp.now(),
+    }));
   await assertSucceeds(updateDoc(
-    doc(d, 'households', 'new-home', 'items', 'husband-item'),
+    doc(d, 'households', 'new-home', 'items', 'husband-item-2'),
     { deleted: true, deletedAt: Date.now(), deletedBy: DAUGHTER.email }));
   await assertSucceeds(updateDoc(
     doc(d, 'households', 'new-home', 'featureRequests', 'req1'),
