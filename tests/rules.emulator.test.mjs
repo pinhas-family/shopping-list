@@ -584,3 +584,69 @@ test('feature requests: only a manager-member decides transfer', async () => {
     doc(db(ADMIN), 'households', 'new-home', 'featureRequests', 'req1'),
     decision(ADMIN)));
 });
+
+// Issue #14: global admin is Ehud only. A household manager (owner,
+// e.g. Talmor / Roey) manages only their own household; a regular
+// member manages nothing.
+test('household manager manages own household only', async () => {
+  const d = db(DAUGHTER); // owner of new-home, not a global admin
+  // Own household: people, invites, invite creation, member role change.
+  await assertSucceeds(getDocs(collection(d, 'households', 'new-home', 'members')));
+  await assertSucceeds(getDocs(collection(d, 'households', 'new-home', 'invites')));
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'invites', 'inv-by-owner'), {
+      emailLower: 'newperson@fridkovski.shoppinglist', role: 'member',
+      householdName: 'משק בית חדש', status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: Timestamp.now(), createdByUid: DAUGHTER.uid,
+    }));
+  // Other household: no management, no household list, no new household.
+  await assertFails(getDocs(collection(d, 'households')));
+  await assertFails(getDocs(collection(d, 'households', 'pinhas', 'members')));
+  await assertFails(getDocs(collection(d, 'households', 'pinhas', 'invites')));
+  await assertFails(setDoc(
+    doc(d, 'households', 'pinhas', 'invites', 'inv-evil'), {
+      emailLower: 'evil@example.com', role: 'owner', status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: Timestamp.now(), createdByUid: DAUGHTER.uid,
+    }));
+  const batch = writeBatch(d);
+  batch.set(doc(d, 'householdNames', 'בית של מנהל'), {
+    householdId: 'owner-home', createdAt: serverTimestamp(),
+  });
+  batch.set(doc(d, 'households', 'owner-home'), {
+    name: 'בית של מנהל', nameKey: 'בית של מנהל', active: true,
+    createdByUid: DAUGHTER.uid, createdAt: serverTimestamp(),
+  });
+  await assertFails(batch.commit());
+  // Manager deletes another member's item in own household, and decides
+  // a feature request there; neither works in the other household.
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'new-home', 'items', 'husband-item'),
+    { deleted: true, deletedAt: Date.now(), deletedBy: DAUGHTER.email }));
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'new-home', 'featureRequests', 'req1'),
+    { status: 'approved', decidedByUid: DAUGHTER.uid,
+      decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'pinhas', 'featureRequests', 'req1'),
+    { status: 'approved', decidedByUid: DAUGHTER.uid,
+      decidedAt: serverTimestamp() }));
+});
+
+test('regular member cannot manage household or decide requests', async () => {
+  const d = db(HUSBAND); // member of new-home
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'invites', 'inv-by-member'), {
+      emailLower: 'x@example.com', role: 'member', status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: Timestamp.now(), createdByUid: HUSBAND.uid,
+    }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'new-home', 'featureRequests', 'req1'),
+    { status: 'rejected', decidedByUid: HUSBAND.uid,
+      decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'new-home', 'members', DAUGHTER.uid),
+    { role: 'member' }));
+});

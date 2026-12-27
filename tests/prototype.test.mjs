@@ -161,7 +161,7 @@ test('firestore.rules static invariants', () => {
   // Delete permission: manager deletes all only as a household member.
   const itemsBlock = rules.split('match /items/')[1].split('match /')[0];
   assert.match(itemsBlock, /canDeleteHouseholdItem\(hid\)/);
-  assert.match(rules, /function canDeleteHouseholdItem\(hid\) \{\s*return isMember\(hid\) && \(isAdmin\(\) \|\| itemCreator\(resource\.data\)\);/);
+  assert.match(rules, /function canDeleteHouseholdItem\(hid\) \{\s*return isMember\(hid\) && \(isAdmin\(\) \|\| isOwner\(hid\) \|\| itemCreator\(resource\.data\)\);/);
   // Unique-name claim + default deny + legacy allowlist unchanged size (8).
   assert.match(rules, /match \/householdNames\/\{nameKey\}/);
   assert.match(rules, /existsAfter\(/);
