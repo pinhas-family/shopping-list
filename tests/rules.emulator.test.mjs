@@ -591,6 +591,13 @@ test('feature requests: only a manager-member decides transfer', async () => {
 // e.g. Talmor / Roey) manages only their own household; a regular
 // member manages nothing.
 test('household manager manages own household only', async () => {
+  // Earlier test deactivated new-home and HUSBAND; restore both.
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await updateDoc(doc(d, 'households', 'new-home'), { active: true });
+    await updateDoc(doc(d, 'households', 'new-home', 'members', HUSBAND.uid),
+      { active: true });
+  });
   const d = db(DAUGHTER); // owner of new-home, not a global admin
   // Own household: people, invites, invite creation, member role change.
   await assertSucceeds(getDocs(collection(d, 'households', 'new-home', 'members')));
