@@ -434,6 +434,19 @@ test('member changes only own displayName; loginCodes blocked for clients', asyn
     doc(d, 'households', 'pinhas', 'members', ADMIN.uid), { displayName: 'אחר' }));
   await assertFails(updateDoc(
     doc(d, 'households', 'pinhas', 'members', ORIG.uid), { role: 'owner' }));
+  // Presence (issue #11): own lastSeenAt only, server time only.
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ORIG.uid),
+    { lastSeenAt: serverTimestamp() }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ADMIN.uid),
+    { lastSeenAt: serverTimestamp() }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'pinhas', 'members', ORIG.uid),
+    { lastSeenAt: Timestamp.fromMillis(Date.now() - 86400e3) }));
+  await assertFails(updateDoc(
+    doc(db(DAUGHTER), 'households', 'pinhas', 'members', DAUGHTER.uid),
+    { lastSeenAt: serverTimestamp() }));
   await assertFails(getDoc(doc(d, 'loginCodes', ORIG.email)));
   await assertFails(setDoc(doc(d, 'loginCodes', ORIG.email), { codeHash: 'x' }));
   const a = db(ADMIN);
