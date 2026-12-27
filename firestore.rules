@@ -343,6 +343,11 @@ service cloud.firestore {
     }
 
     // One-time login codes: Worker service account only, never clients.
+    // Optional real recovery email mapping (issue #18): Worker service
+    // account only; the real email is never readable by clients.
+    match /recoveryEmails/{email} {
+      allow read, write: if false;
+    }
     match /loginCodes/{email} {
       allow read, write: if false;
     }
