@@ -28,6 +28,8 @@ Cloudflare מציג את המסך ומריץ את השרת הקטן. Firebase ב
 npm install
 npm run dev     # פיתוח מקומי
 npm test        # טסטי פונקציונליות
+npm run lint    # ESLint
+npm run audit   # חבילות פגיעות
 npm run build   # בנייה
 ```
 

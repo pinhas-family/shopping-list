@@ -1,9 +1,8 @@
 // REAL Firestore rules tests against the local emulator.
 // Run: npm run test:rules  (starts emulator via firebase emulators:exec)
 // No production access: project id is a demo-* id, emulator only.
-import { test, before, after, beforeEach } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import {
   initializeTestEnvironment, assertSucceeds, assertFails,
 } from '@firebase/rules-unit-testing';
@@ -139,7 +138,7 @@ after(async () => { await env.cleanup(); });
 // where they mutate state.
 
 
-const shoppingPaths = (hid) => [
+const shoppingPaths = () => [
   ['lists', 'main'], ['items', 'item1'], ['purchases', 'p1'],
 ];
 
@@ -147,7 +146,7 @@ test('signed-out denied everywhere', async () => {
   const d = db(null);
   for (const hid of ['pinhas', 'new-home']) {
     await assertFails(getDoc(doc(d, 'households', hid)));
-    for (const [col, id] of shoppingPaths(hid)) {
+    for (const [col, id] of shoppingPaths()) {
       await assertFails(getDoc(doc(d, 'households', hid, col, id)));
     }
   }

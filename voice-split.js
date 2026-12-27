@@ -353,7 +353,7 @@
   }
   function mergeLearnedPhrases(existing, delta) {
     const remove = new Set(sanitizeLearnedPhrases(delta && delta.remove));
-    let out = sanitizeLearnedPhrases(existing).filter((p) => !remove.has(p));
+    const out = sanitizeLearnedPhrases(existing).filter((p) => !remove.has(p));
     const seen = new Set(out);
     for (const p of sanitizeLearnedPhrases(delta && delta.add)) {
       if (seen.has(p) || out.length >= MAX_LEARNED_PHRASES) continue;
