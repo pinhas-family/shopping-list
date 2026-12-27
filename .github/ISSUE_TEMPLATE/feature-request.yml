@@ -1,23 +1,35 @@
-name: בקשת פיצ'ר
-title: "[פיצ'ר] "
-description: בקשת פיצ'ר עם PRD קצר
-labels: ["enhancement"]
+name: בקשת פיצ'ר (Story)
+title: "[Story] "
+description: בקשת פיצ'ר כ־Story קצר עם קריטריוני קבלה, תחת Epic. PRD רק ב־Epic לפיצ'ר גדול.
+labels: ["story", "enhancement", "חדש"]
 body:
   - type: textarea
-    id: what
-    attributes: {label: מה רוצים?, description: במשפט אחד פשוט}
-    validations: {required: true}
+    id: story
+    attributes:
+      label: הסטורי
+      description: כמשתמש אני רוצה... כדי ש...
+      placeholder: "כחבר משק בית אני רוצה ... כדי ש..."
+    validations:
+      required: true
   - type: textarea
-    id: who-why
-    attributes: {label: למי ולמה?, description: מי ישתמש ומה זה יחסוך}
-    validations: {required: true}
+    id: acceptance
+    attributes:
+      label: קריטריוני קבלה
+      description: איך יודעים שעובד, כולל טסט פונקציונליות, פרטיות ובדיקה בטלפון
+    validations:
+      required: true
   - type: textarea
-    id: not
-    attributes: {label: מה לא בונים?, description: גבולות כדי לא לסבך}
-  - type: textarea
-    id: done
-    attributes: {label: איך יודעים שזה עובד?, description: בדיקה פשוטה בטלפון + טסט פונקציונליות}
-    validations: {required: true}
+    id: out
+    attributes:
+      label: מה לא
+      description: מה לא בונים בכרטיס הזה
+  - type: input
+    id: epic
+    attributes:
+      label: Epic אב
+      description: מספר כרטיס ה־Epic, למשל #24. פיצ'ר גדול מקבל PRD בכרטיס ה־Epic, לא כאן.
+    validations:
+      required: true
   - type: checkboxes
     id: rules
     attributes:
