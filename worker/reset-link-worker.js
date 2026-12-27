@@ -6,7 +6,10 @@
 //
 // Secrets come ONLY from Worker environment secrets (wrangler secret put):
 //   FIREBASE_SERVICE_ACCOUNT_JSON  - service-account JSON (server secret)
-//   ADMIN_EMAILS                   - comma-separated admin allowlist
+//   ADMIN_EMAILS                   - global admin allowlist (Ehud only).
+//                                    A household manager (owner role) is
+//                                    authorized per household instead, via
+//                                    their own ID token + Firestore rules.
 //   ALLOWED_ORIGIN                 - e.g. https://pinhas-family.github.io
 //   CONTINUE_URL                   - app reset page URL
 // Never put the service account in client code or in this repo.
@@ -81,6 +84,67 @@ export function isAdminPayload(payload, env) {
     .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
   return Boolean(payload && payload.email &&
     allow.includes(String(payload.email).toLowerCase()));
+}
+
+// Household-manager authorization (issue #14): the global admin is Ehud
+// only. A household manager (members/{uid}.role == 'owner', active) may
+// create accounts/invites and mint login codes / reset links only for
+// people of their own household. Verification reads Firestore with the
+// caller's own ID token, so security rules remain the authority and the
+// service account needs no extra IAM. Client-supplied householdId is
+// never trusted on its own.
+function firestoreField(fields, name) {
+  const f = (fields || {})[name] || {};
+  if ('stringValue' in f) return f.stringValue;
+  if ('booleanValue' in f) return f.booleanValue;
+  if ('timestampValue' in f) return f.timestampValue;
+  return undefined;
+}
+async function firestoreGetAsUser(path, token, env, deps) {
+  const fetchFn = deps.fetch || fetch;
+  const res = await fetchFn(
+    `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}` +
+    `/databases/(default)/documents/${path}`,
+    { headers: { authorization: 'Bearer ' + token,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID } });
+  if (!res.ok) return null;
+  return res.json();
+}
+export async function isHouseholdManager(payload, token, householdId, env, deps = {}) {
+  if (!payload?.sub || !token || !/^[A-Za-z0-9_-]{1,128}$/.test(String(householdId || ''))) {
+    return false;
+  }
+  const mine = await firestoreGetAsUser(
+    `households/${householdId}/members/${payload.sub}`, token, env, deps);
+  return Boolean(mine && firestoreField(mine.fields, 'active') === true &&
+    firestoreField(mine.fields, 'role') === 'owner');
+}
+export async function targetInHousehold(token, householdId, email, env, deps = {}) {
+  const target = String(email || '').trim().toLowerCase();
+  for (const col of ['members', 'invites']) {
+    const data = await firestoreGetAsUser(
+      `households/${householdId}/${col}?pageSize=100`, token, env, deps);
+    for (const doc of data?.documents || []) {
+      if (String(firestoreField(doc.fields, 'emailLower') || '').toLowerCase() !== target) continue;
+      if (col === 'members' && firestoreField(doc.fields, 'active') === true) return true;
+      if (col === 'invites' && firestoreField(doc.fields, 'status') === 'pending') {
+        const exp = Date.parse(firestoreField(doc.fields, 'expiresAt') || '');
+        if (!Number.isNaN(exp) && exp > (deps.nowMs ? deps.nowMs() : Date.now())) return true;
+      }
+    }
+  }
+  return false;
+}
+export async function authorizeManagement(payload, token, path, body, env, deps = {}) {
+  if (isAdminPayload(payload, env)) return true;
+  const householdId = String(body?.householdId || '');
+  if (!(deps.isHouseholdManager || isHouseholdManager)(
+        payload, token, householdId, env, deps)) return false;
+  // Creating a brand-new account for an invite into my household: the
+  // invite itself is then created by the client under Firestore rules.
+  if (path === '/create-user') return true;
+  return (deps.targetInHousehold || targetInHousehold)(
+    token, householdId, body?.email, env, deps);
 }
 
 // Mint OAuth2 access token from service-account secret (RS256 JWT grant).
@@ -407,9 +471,6 @@ export async function handleRequest(request, env, deps = {}) {
   } catch {
     return json({ error: 'unauthorized' }, 401, allowedOrigin);
   }
-  if (!isAdminPayload(payload, env)) {
-    return json({ error: 'forbidden_not_admin' }, 403, allowedOrigin);
-  }
   const nowMs = deps.nowMs ? deps.nowMs() : Date.now();
   if ((deps.rateLimited || rateLimited)(payload.sub, nowMs)) {
     return json({ error: 'rate_limited' }, 429, allowedOrigin);
@@ -417,6 +478,11 @@ export async function handleRequest(request, env, deps = {}) {
   let body;
   try { body = await request.json(); } catch {
     return json({ error: 'bad_json' }, 400, allowedOrigin);
+  }
+  const authorized = await (deps.authorizeManagement || authorizeManagement)(
+    payload, token, path, body, env, deps);
+  if (!authorized) {
+    return json({ error: 'forbidden_not_admin' }, 403, allowedOrigin);
   }
   const email = String(body.email || '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) {

@@ -2,9 +2,11 @@ rules_version = '2';
 // PROTOTYPE ONLY — not published. Do not deploy without isolated emulator
 // tests, backup, rollback plan and Ehud's explicit approval.
 // Design: shopping data is readable/writable ONLY by active members of that
-// household. An admin (admins/{uid}) manages households/members/invites but
-// gets NO read access to lists/items/purchases of a household they are not a
-// member of. New-household members are NOT added to legacy isFamily().
+// household. The global admin (admins/{uid}, Ehud only) manages every
+// household/members/invites but gets NO read access to lists/items/purchases
+// of a household they are not a member of. A household manager
+// (members/{uid}.role == 'owner', e.g. Talmor / Roey) manages only their
+// own household. New-household members are NOT added to legacy isFamily().
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -59,7 +61,7 @@ service cloud.firestore {
             && data.get('createdBy', '').lower() == emailLower()));
     }
     function canDeleteHouseholdItem(hid) {
-      return isMember(hid) && (isAdmin() || itemCreator(resource.data));
+      return isMember(hid) && (isAdmin() || isOwner(hid) || itemCreator(resource.data));
     }
     function isSoftDelete() {
       return resource.data.get('deleted', false) != true
@@ -133,14 +135,25 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.status == 'pending'
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.emailLower == emailLower()
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time);
-        // A member may change only their own display name.
-        allow update: if isAdmin() || isOwner(hid)
-          || (signedIn() && request.auth.uid == uid && isMember(hid)
+        // A member may change only their own display name, or stamp
+        // only their own presence (issue #11, management screen).
+        allow update: if isAdmin()
+          || (isOwner(hid)
               && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['role','active','displayName'])
+              && request.resource.data.get('role','member') in ['member','owner']
+              && request.resource.data.get('active', true) is bool)
+          || (signedIn() && request.auth.uid == uid && isMember(hid)
+              && (
+                (request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['displayName'])
-              && request.resource.data.displayName is string
-              && request.resource.data.displayName.size() > 0
-              && request.resource.data.displayName.size() <= 30);
+                 && request.resource.data.displayName is string
+                 && request.resource.data.displayName.size() > 0
+                 && request.resource.data.displayName.size() <= 30)
+                || (request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['lastSeenAt'])
+                 && request.resource.data.lastSeenAt == request.time)
+              ));
         allow delete: if false; // deactivate via active:false
       }
 
@@ -148,7 +161,16 @@ service cloud.firestore {
         allow get: if isAdmin() || isOwner(hid)
           || (signedIn() && resource.data.emailLower == emailLower());
         allow list: if isAdmin() || isOwner(hid);
-        allow create: if isAdmin() || isOwner(hid);
+        allow create: if isAdmin()
+          || (isOwner(hid)
+              && request.resource.data.keys().hasOnly(
+                   ['emailLower','role','householdName','status','expiresAt',
+                    'createdAt','createdByUid'])
+              && request.resource.data.emailLower is string
+              && request.resource.data.role in ['member','owner']
+              && request.resource.data.status == 'pending'
+              && request.resource.data.expiresAt > request.time
+              && request.resource.data.createdByUid == request.auth.uid);
         // Invitee may only move pending -> accepted for their own invite.
         allow update: if isAdmin() || isOwner(hid)
           || (signedIn()
@@ -207,7 +229,7 @@ service cloud.firestore {
         // may be removed by any member as part of finish-purchase, which
         // moves every bought item to history in one household action.
         allow delete: if isMember(hid)
-          && (isAdmin() || itemCreator(resource.data)
+          && (isAdmin() || isOwner(hid) || itemCreator(resource.data)
               || (resource.data.get('done', false) == true
                   && resource.data.get('deleted', false) != true));
       }
@@ -235,6 +257,74 @@ service cloud.firestore {
           && request.resource.data.count is int;
         allow update: if false;
         allow delete: if isMember(hid); // undo-purchase flow
+      }
+
+      // Feature-request discussion (issue #4):
+      // only active members of THIS household see requests, comments and
+      // votes. An admin who is not a member gets no access, exactly like
+      // shopping data. A manager-member marks the transfer decision;
+      // creating a GitHub card stays a manual step outside the app.
+      match /featureRequests/{requestId} {
+        allow read: if isMember(hid);
+        allow create: if isMember(hid)
+          && request.resource.data.keys().hasOnly(
+               ['title','body','status','votes','createdBy','createdByUid',
+                'createdByName','createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 80
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 500
+          && request.resource.data.status == 'discussion'
+          && request.resource.data.votes is map
+          && request.resource.data.votes.size() == 0
+          && request.resource.data.createdBy.lower() == emailLower()
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.createdByName is string
+          && request.resource.data.createdByName.size() <= 30
+          && request.resource.data.createdAt == request.time;
+        // A member may change only their own vote: set 1 / -1, move it,
+        // or remove it. Nobody can vote for someone else.
+        allow update: if isMember(hid) && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['votes'])
+            && request.resource.data.votes is map
+            && request.resource.data.votes.size() <= 100
+            && request.resource.data.votes.diff(resource.data.votes)
+                 .affectedKeys().hasOnly([request.auth.uid])
+            && (!(request.auth.uid in request.resource.data.votes)
+                || request.resource.data.votes[request.auth.uid] in [1, -1])
+          )
+          || (
+            // Transfer decision: global admin or household manager,
+            // and a member of this household either way.
+            (isAdmin() || isOwner(hid))
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status','decidedByUid','decidedAt'])
+            && request.resource.data.status in
+                 ['discussion','approved','rejected']
+            && request.resource.data.decidedByUid == request.auth.uid
+            && request.resource.data.decidedAt == request.time
+          )
+        );
+        allow delete: if false;
+
+        match /comments/{commentId} {
+          allow read: if isMember(hid);
+          allow create: if isMember(hid)
+            && request.resource.data.keys().hasOnly(
+                 ['text','createdBy','createdByUid','createdByName','createdAt'])
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 500
+            && request.resource.data.createdBy.lower() == emailLower()
+            && request.resource.data.createdByUid == request.auth.uid
+            && request.resource.data.createdByName is string
+            && request.resource.data.createdByName.size() <= 30
+            && request.resource.data.createdAt == request.time;
+          allow update, delete: if false;
+        }
       }
     }
 

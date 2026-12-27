@@ -162,3 +162,55 @@ test('custom token is a signed JWT carrying the existing uid', async () => {
     Buffer.from(sig, 'base64url'), new TextEncoder().encode(`${head}.${body}`));
   assert.equal(ok, true);
 });
+
+// Issue #14: global admin is Ehud only; a household manager (owner)
+// manages only their own household. Talmor is a household manager of
+// the Pinhas home, not a global admin.
+test('household manager mints code only for own household people', async () => {
+  const store = memoryStore();
+  const fields = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) =>
+    [k, typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v }])) });
+  const firestoreFetch = async (url) => {
+    const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+    if (url.includes('/households/home1/members/owner-uid')) {
+      return ok(fields({ active: true, role: 'owner' }));
+    }
+    if (url.includes('/households/home1/members?')) {
+      return ok({ documents: [fields({ emailLower: EMAIL, active: true })] });
+    }
+    if (url.includes('/households/home1/invites?')) return ok({ documents: [] });
+    return { ok: false, status: 403, json: async () => ({}) };
+  };
+  const asOwner = {
+    ...deps(store),
+    fetch: firestoreFetch,
+    verifyIdToken: async () => ({ sub: 'owner-uid', email: 'roey@fridkovski.shoppinglist' }),
+  };
+  const own = await handleRequest(
+    req('/login-code/create', { email: EMAIL, householdId: 'home1' },
+      { authorization: 'Bearer x' }), env, asOwner);
+  assert.equal(own.status, 200);
+  // Same manager, other household: denied before any code is minted.
+  const other = await handleRequest(
+    req('/login-code/create', { email: EMAIL, householdId: 'home2' },
+      { authorization: 'Bearer x' }), env, asOwner);
+  assert.equal(other.status, 403);
+  // Own household but target is not a member/invitee there: denied.
+  const outsider = await handleRequest(
+    req('/login-code/create',
+      { email: 'stranger@example.com', householdId: 'home1' },
+      { authorization: 'Bearer x' }), env, asOwner);
+  assert.equal(outsider.status, 403);
+  // No householdId at all: denied (not a global admin).
+  const noHousehold = await handleRequest(
+    req('/login-code/create', { email: EMAIL },
+      { authorization: 'Bearer x' }), env, asOwner);
+  assert.equal(noHousehold.status, 403);
+});
+
+test('talmor is not a global admin; ehud is', async () => {
+  const { isAdminPayload } = await import('../worker/reset-link-worker.js');
+  const ehudOnly = { ...env, ADMIN_EMAILS: 'ehud.pinhas2@gmail.com' };
+  assert.equal(isAdminPayload({ email: 'ehud.pinhas2@gmail.com' }, ehudOnly), true);
+  assert.equal(isAdminPayload({ email: 'talmor@pinhas.shoppinglist' }, ehudOnly), false);
+});
