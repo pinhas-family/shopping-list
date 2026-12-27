@@ -13,7 +13,7 @@
     "@firebase/rules-unit-testing": "^6.0.0",
     "eslint": "^10.17.0",
     "firebase": "^13.5.1",
-    "firebase-tools": "^16.0.0",
+    "firebase-tools": "^16.0.1",
     "globals": "^17.15.1",
     "wrangler": "^4.175.0"
   }
