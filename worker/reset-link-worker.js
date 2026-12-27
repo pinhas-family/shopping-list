@@ -408,7 +408,7 @@ export async function mintCustomToken(uid, env, deps = {}) {
 }
 
 export async function createLoginCode(email, env, deps = {}, adminUid = '') {
-  const uid = await (deps.lookupUserUid || lookupUserUid)(email, env, deps);
+  const uid = await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(email, env, deps);
   if (!uid) throw new Error('user_not_found');
   const rand = new Uint32Array(1);
   (deps.crypto || crypto).getRandomValues(rand);
@@ -443,10 +443,131 @@ export async function redeemLoginCode(email, code, env, deps = {}) {
   }
   // Burn the code before minting, so it can never be replayed.
   await store.patch(email, { used: true });
-  const uid = await (deps.lookupUserUid || lookupUserUid)(email, env, deps);
+  const uid = await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(email, env, deps);
   if (!uid) throw new Error('bad_code');
   const token = await (deps.mintCustomToken || mintCustomToken)(uid, env, deps);
   return { token };
+}
+
+
+// ---- Optional real recovery email (issue #18) ----
+// A member may add a real email in the personal area. Firebase verifies
+// it (verifyBeforeUpdateEmail) and it becomes the account email; the
+// first.family username keeps working through this mapping, stored
+// default-deny in recoveryEmails/{fakeEmail} (service account only, the
+// real email is never exposed to clients). Forgot-password then sends
+// the reset link to the real email; without one, a manager code is used.
+export function isRealEmail(email) {
+  const v = String(email || '').trim().toLowerCase();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && !v.endsWith('.shoppinglist');
+}
+function firestoreRecoveryStore(env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const docUrl = (email) =>
+    `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}` +
+    `/databases/(default)/documents/recoveryEmails/${encodeURIComponent(email)}`;
+  async function call(email, method, record) {
+    const accessToken = deps.accessToken || await serviceAccountAccessToken(env, deps);
+    const res = await fetchFn(docUrl(email), {
+      method,
+      headers: { 'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID },
+      body: record ? JSON.stringify({ fields: {
+        realEmail: { stringValue: record.realEmail },
+        uid: { stringValue: record.uid },
+        updatedAtMs: { integerValue: String(record.updatedAtMs || 0) },
+      } }) : undefined,
+    });
+    return res;
+  }
+  return {
+    async get(email) {
+      const res = await call(email, 'GET');
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error('recovery_store_failed');
+      const f = (await res.json()).fields || {};
+      return { realEmail: f.realEmail?.stringValue || '', uid: f.uid?.stringValue || '' };
+    },
+    async put(email, record) {
+      const res = await call(email, 'PATCH', record);
+      if (!res.ok) throw new Error('recovery_store_failed');
+    },
+  };
+}
+export async function registerRecoveryEmail(payload, realEmail, env, deps = {}) {
+  const fakeEmail = String(payload?.email || '').trim().toLowerCase();
+  const real = String(realEmail || '').trim().toLowerCase();
+  if (!fakeEmail.endsWith('.shoppinglist') || !isRealEmail(real) || !payload?.sub) {
+    throw new Error('bad_recovery_email');
+  }
+  const store = deps.recoveryStore || firestoreRecoveryStore(env, deps);
+  await store.put(fakeEmail, { realEmail: real, uid: payload.sub,
+    updatedAtMs: deps.nowMs ? deps.nowMs() : Date.now() });
+  return { ok: true };
+}
+export async function sendForgotPassword(email, env, deps = {}) {
+  const target = String(email || '').trim().toLowerCase();
+  if (isRealEmail(target)) {
+    await (deps.sendResetEmail || sendResetEmail)(target, env, deps);
+    return { ok: true };
+  }
+  if (!target.endsWith('.shoppinglist')) return { ok: true };
+  const store = deps.recoveryStore || firestoreRecoveryStore(env, deps);
+  const mapping = await store.get(target).catch(() => null);
+  if (mapping && isRealEmail(mapping.realEmail)) {
+    // Only works once Firebase verification moved the account email;
+    // before that it fails silently and the manager-code path applies.
+    await (deps.sendResetEmail || sendResetEmail)(mapping.realEmail, env, deps)
+      .catch(() => {});
+  }
+  return { ok: true };
+}
+export async function sendResetEmail(email, env, deps = {}) {
+  const fetchFn = deps.fetch || fetch;
+  const accessToken = deps.accessToken || await serviceAccountAccessToken(env, deps);
+  const res = await fetchFn(
+    'https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        'x-goog-user-project': env.FIREBASE_PROJECT_ID },
+      body: JSON.stringify({ requestType: 'PASSWORD_RESET', email,
+        continueUrl: env.CONTINUE_URL }),
+    });
+  if (!res.ok) throw new Error('oob_failed');
+  return { ok: true };
+}
+// Username + password after the account email became the real email:
+// verify the password against the real email server-side, return a
+// custom token. Generic failure, rate-limited by the caller.
+export async function loginWithUsernamePassword(email, password, env, deps = {}) {
+  const target = String(email || '').trim().toLowerCase();
+  if (!target.endsWith('.shoppinglist') || !password) throw new Error('bad_login');
+  const store = deps.recoveryStore || firestoreRecoveryStore(env, deps);
+  const mapping = await store.get(target).catch(() => null);
+  if (!mapping || !isRealEmail(mapping.realEmail)) throw new Error('bad_login');
+  const fetchFn = deps.fetch || fetch;
+  const res = await fetchFn(
+    'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' +
+    encodeURIComponent(env.FIREBASE_API_KEY || ''), {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: mapping.realEmail, password,
+        returnSecureToken: false }),
+    });
+  if (!res.ok) throw new Error('bad_login');
+  const data = await res.json();
+  if (!data.localId || data.localId !== mapping.uid) throw new Error('bad_login');
+  const token = await (deps.mintCustomToken || mintCustomToken)(data.localId, env, deps);
+  return { token };
+}
+export async function lookupUidWithRecovery(email, env, deps = {}) {
+  const uid = await (deps.lookupUserUid || lookupUserUid)(email, env, deps)
+    .catch(() => null);
+  if (uid) return uid;
+  const store = deps.recoveryStore || firestoreRecoveryStore(env, deps);
+  const mapping = await store.get(email).catch(() => null);
+  return mapping?.uid || null;
 }
 
 export async function handleRequest(request, env, deps = {}) {
@@ -490,6 +611,33 @@ export async function handleRequest(request, env, deps = {}) {
     }
   }
 
+
+  if (path === '/forgot-password' || path === '/login/password') {
+    let pubBody;
+    try { pubBody = await request.json(); } catch {
+      return json({ error: 'bad_json' }, 400, allowedOrigin);
+    }
+    const pubEmail = String(pubBody.email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+$/.test(pubEmail)) {
+      return json({ error: 'bad_email' }, 400, allowedOrigin);
+    }
+    if ((deps.rateLimited || rateLimited)(path + ':' + pubEmail, nowMsEarly, 10)) {
+      return json({ error: 'rate_limited' }, 429, allowedOrigin);
+    }
+    if (path === '/forgot-password') {
+      await (deps.sendForgotPassword || sendForgotPassword)(pubEmail, env, deps)
+        .catch(() => {});
+      return json({ ok: true }, 200, allowedOrigin);
+    }
+    try {
+      const result = await (deps.loginWithUsernamePassword ||
+        loginWithUsernamePassword)(pubEmail, pubBody.password, env, deps);
+      return json(result, 200, allowedOrigin);
+    } catch {
+      return json({ error: 'bad_login' }, 401, allowedOrigin);
+    }
+  }
+
   const auth = request.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   let payload;
@@ -505,6 +653,16 @@ export async function handleRequest(request, env, deps = {}) {
   let body;
   try { body = await request.json(); } catch {
     return json({ error: 'bad_json' }, 400, allowedOrigin);
+  }
+
+  if (path === '/recovery-email/register') {
+    try {
+      const result = await (deps.registerRecoveryEmail || registerRecoveryEmail)(
+        payload, body.realEmail, env, deps);
+      return json(result, 200, allowedOrigin);
+    } catch {
+      return json({ error: 'bad_recovery_email' }, 400, allowedOrigin);
+    }
   }
   const authorized = await (deps.authorizeManagement || authorizeManagement)(
     payload, token, path, body, env, deps);
