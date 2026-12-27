@@ -1,14 +1,13 @@
-name: בקשת פיצ'ר (Story)
+name: בקשת פיצ'ר
 title: "[Story] "
-description: בקשת פיצ'ר כ־Story קצר עם קריטריוני קבלה, תחת Epic. PRD רק ב־Epic לפיצ'ר גדול.
+description: כרטיס פשוט תחת Epic: תיאור קצר וקריטריוני קבלה
 labels: ["story", "enhancement", "חדש"]
 body:
   - type: textarea
-    id: story
+    id: description
     attributes:
-      label: הסטורי
-      description: כמשתמש אני רוצה... כדי ש...
-      placeholder: "כחבר משק בית אני רוצה ... כדי ש..."
+      label: תיאור קצר
+      description: מה רוצים, במשפט או שניים פשוטים
     validations:
       required: true
   - type: textarea
@@ -27,7 +26,7 @@ body:
     id: epic
     attributes:
       label: Epic אב
-      description: מספר כרטיס ה־Epic, למשל #24. פיצ'ר גדול מקבל PRD בכרטיס ה־Epic, לא כאן.
+      description: מספר כרטיס ה־Epic, למשל #24
     validations:
       required: true
   - type: checkboxes

@@ -1,21 +1,20 @@
 name: Story
-description: כרטיס עבודה קצר תחת Epic
 title: "[Story] "
+description: כרטיס עבודה פשוט תחת Epic: תיאור קצר וקריטריוני קבלה
 labels: ["story", "enhancement", "חדש"]
 body:
   - type: textarea
-    id: story
+    id: description
     attributes:
-      label: הסטורי
-      description: כמשתמש אני רוצה... כדי ש...
-      placeholder: "כחבר משק בית אני רוצה ... כדי ש..."
+      label: תיאור קצר
+      description: מה רוצים, במשפט או שניים פשוטים
     validations:
       required: true
   - type: textarea
     id: acceptance
     attributes:
       label: קריטריוני קבלה
-      description: איך יודעים שעובד, כולל טסטים ופרטיות
+      description: איך יודעים שעובד, כולל טסט פונקציונליות, פרטיות ובדיקה בטלפון
     validations:
       required: true
   - type: textarea
@@ -27,6 +26,14 @@ body:
     id: epic
     attributes:
       label: Epic אב
-      description: מספר כרטיס ה-Epic, למשל #24
+      description: מספר כרטיס ה־Epic, למשל #24
     validations:
       required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: כללים
+      options:
+        - {label: חינם תמיד, בלי חיוב}
+        - {label: פרטיות משקי בית נשמרת}
+        - {label: תצוגה מקדימה ובדיקת אהוד לפני פרסום}
