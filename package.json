@@ -2,10 +2,11 @@
   "name": "shopping-list-prototype",
   "private": true,
   "scripts": {
-    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs tests/duplicate-merge.test.mjs tests/worker-login-code.test.mjs tests/worker-recovery-email.test.mjs",
+    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs tests/duplicate-merge.test.mjs tests/worker-login-code.test.mjs tests/worker-recovery-email.test.mjs tests/build-size.test.mjs",
     "test:rules": "firebase emulators:exec --only firestore --project demo-shopping-list \"node --test tests/rules.emulator.test.mjs tests/migration.emulator.test.mjs\"",
     "lint": "eslint .",
-    "audit": "npm audit --audit-level=high"
+    "audit": "npm audit --audit-level=high",
+    "size": "node tools/check-build-size.mjs"
   },
   "type": "module",
   "devDependencies": {
