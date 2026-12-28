@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request to main. Read-only, no secrets, no deploy:
-# lint, functionality tests, vulnerable-package audit, and Firestore
+# lint, functionality tests, build-size budget, vulnerable-package audit, and Firestore
 # privacy-rules tests against a local emulator with a demo project id.
 on:
   pull_request:
@@ -45,6 +45,9 @@ jobs:
 
       - name: Run functionality tests
         run: npm test
+
+      - name: Check build-size budget
+        run: npm run size
 
       - name: Audit vulnerable packages
         run: npm run audit
