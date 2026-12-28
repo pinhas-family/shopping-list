@@ -48,4 +48,4 @@
 - `npm run lint` — ESLint על קוד ה־JavaScript במאגר.
 - `npm run audit` — בדיקת חבילות פגיעות.
 - Dependabot בודק שבועית עדכוני npm ו־GitHub Actions ופותח PR לעדכון.
-- CI (`.github/workflows/ci.yml`) runs on every PR to `main`; CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #21).
+- CI (`.github/workflows/ci.yml`) runs on every PR to `main` (lint, tests, build-size budget `npm run size`, `npm audit`, rules tests); CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #44, #21).
