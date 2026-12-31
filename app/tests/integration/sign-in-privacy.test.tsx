@@ -189,7 +189,7 @@ beforeEach(() => {
       return { ok: true, json: async () => ({ token: 'token-u1' }) }
     }
     return { ok: false, status: 401, json: async () => ({ error: 'bad_code' }) }
-  }) as typeof fetch
+  }) as unknown as typeof fetch
 })
 afterEach(() => cleanup())
 
