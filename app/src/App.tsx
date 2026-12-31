@@ -63,6 +63,9 @@ import {
 } from './features/app-shell/lazy-dialogs'
 import type { Ctx, HouseholdMember, Mode, Phase, Screen, VerifyState } from './features/app-shell/app-types'
 import { speechCtor, type RecognitionLike } from './features/add-items/speech'
+import {
+  normalizePurchase, purchaseItems, purchaseSnapshotFields, restoredItemData,
+} from './features/purchases/purchase-snapshot'
 
 const MAX_ADD = 100
 
@@ -453,11 +456,24 @@ export default function App() {
       // pending invite behind the no-access screen (2026-12-27).
       const invitesPromise = (async () => {
         try {
-          const invSnap = await getDocs(query(collectionGroup(db, 'invites'),
-            where('emailLower', '==', (u.email || '').toLowerCase())))
+          // Issue #104: invites are addressed by uid, so verifying a real
+          // email (which changes the account email) cannot hide a new
+          // invite. The email query stays for invites created before uid
+          // was stored. Either query failing is reported, never hidden.
+          const [byUid, byEmail] = await Promise.all([
+            getDocs(query(collectionGroup(db, 'invites'), where('uid', '==', u.uid))),
+            getDocs(query(collectionGroup(db, 'invites'),
+              where('emailLower', '==', (u.email || '').toLowerCase()))),
+          ])
           if (myRun === run) {
+            const seen = new Set<string>()
+            const docs = [...byUid.docs, ...byEmail.docs].filter((d) => {
+              const key = d.ref.parent.parent!.id + '/' + d.id
+              if (seen.has(key)) return false
+              seen.add(key); return true
+            })
             setInvitesLoadFailed(false)
-            setInvites(pendingInvites(invSnap.docs.map((d) => ({
+            setInvites(pendingInvites(docs.map((d) => ({
               id: d.id, householdId: d.ref.parent.parent!.id, ...d.data(),
               expiresAtMs: d.data().expiresAt?.toMillis?.(),
             })), Date.now()))
@@ -558,7 +574,7 @@ export default function App() {
           if (myRun !== run) return
           unsubs.push(onSnapshot(
             query(collection(db, 'households', hid, 'purchases'), orderBy('createdAt', 'asc')), SYNC_SNAPSHOT_OPTIONS,
-            (snap) => { notePending('purchases', snap); setPurchases(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Purchase))) }, onErr))
+            (snap) => { notePending('purchases', snap); setPurchases(snap.docs.map((d) => normalizePurchase({ id: d.id, ...d.data() } as Purchase))) }, onErr))
           // Feature-request discussion for THIS household only (issue
           // #4). A manager who is not a member never subscribes to it.
           unsubs.push(onSnapshot(
@@ -622,7 +638,7 @@ export default function App() {
             notePending('legacy', snap)
             const all = snap.docs.map((d) => ({ id: d.id, ...d.data(), pendingSync: Boolean(d.metadata?.hasPendingWrites) } as ShopItem & ShopList))
             setLists(all.filter((d) => d.kind === 'list'))
-            setPurchases(all.filter((d) => d.kind === 'purchase'))
+            setPurchases(all.filter((d) => d.kind === 'purchase').map((d) => normalizePurchase(d as unknown as Purchase)))
             setItems(all.filter((d) => d.kind !== 'list' && d.kind !== 'purchase'))
           }, onErr))
         setPhase('ready')
@@ -1139,10 +1155,10 @@ export default function App() {
         // Transactions need a connection; a batch queues offline in the
         // persistent cache and syncs when the connection returns.
         const batch = writeBatch(db)
-        const snapshots = done.map((i) => ({ ...i }))
         batch.set(ref, {
-          kind: 'purchase', listId, listName: name, items: snapshots,
-          count: snapshots.length, by: ctx.email, byUid: ctx.uid,
+          kind: 'purchase', listId, listName: name,
+          ...purchaseSnapshotFields(done),
+          by: ctx.email, byUid: ctx.uid,
           text: 'קנייה', createdAt: serverTimestamp(),
         })
         done.forEach((i) => batch.delete(doc(itemsCol(ctx), i.id)))
@@ -1154,10 +1170,11 @@ export default function App() {
         const rows = await Promise.all(done.map((i) => tx.get(doc(itemsCol(ctx), i.id))))
         if (rows.some((d) => !d.exists() || !d.data().done || d.data().deleted ||
           (d.data().listId || MAIN_LIST) !== listId)) throw new Error('items_changed')
-        const snapshots = rows.map((d) => ({ id: d.id, ...d.data() }))
+        const snapshots = rows.map((d) => ({ id: d.id, ...d.data() } as ShopItem))
         tx.set(ref, {
-          kind: 'purchase', listId, listName: name, items: snapshots,
-          count: snapshots.length, by: ctx.email, byUid: ctx.uid,
+          kind: 'purchase', listId, listName: name,
+          ...purchaseSnapshotFields(snapshots),
+          by: ctx.email, byUid: ctx.uid,
           text: 'קנייה', createdAt: serverTimestamp(),
         })
         rows.forEach((d) => tx.delete(d.ref))
@@ -1175,8 +1192,8 @@ export default function App() {
       const purchase = purchases.find((p) => p.id === ref.id)
       if (purchase) {
         const batch = writeBatch(db)
-        ;(purchase.items || []).forEach(({ id, ...item }) => {
-          batch.set(doc(itemsCol(ctx), id), { ...item, createdByUid: ctx.uid })
+        purchaseItems(purchase).forEach((item) => {
+          batch.set(doc(itemsCol(ctx), item.id), restoredItemData(item, ref.id))
         })
         batch.delete(ref)
         void batch.commit().catch(() => showToast('הסנכרון נכשל. בדקו את הרשימה.'))
@@ -1188,11 +1205,11 @@ export default function App() {
       await runTransaction(db, async (tx) => {
         const purchase = await tx.get(ref)
         if (!purchase.exists() || purchase.data().kind !== 'purchase') throw new Error('missing')
-        const rows = (purchase.data().items || []) as ShopItem[]
+        const rows = purchaseItems(purchase.data())
         const original = await Promise.all(rows.map((i) => tx.get(doc(itemsCol(ctx), i.id))))
         if (original.some((d) => d.exists())) throw new Error('items_changed')
-        rows.forEach(({ id, ...item }) => {
-          tx.set(doc(itemsCol(ctx), id), { ...item, createdByUid: ctx.uid })
+        rows.forEach((item) => {
+          tx.set(doc(itemsCol(ctx), item.id), restoredItemData(item, ref.id))
         })
         tx.delete(ref)
       })
@@ -1207,7 +1224,7 @@ export default function App() {
     const listId = p.listId || MAIN_LIST
     try {
       const batch = writeBatch(db)
-      ;(p.items || []).forEach((it) => {
+      purchaseItems(p).forEach((it) => {
         const data: Record<string, unknown> = {
           text: itemName(it), done: false, due: '', cat: itemCategory(it), listId,
           createdBy: ctx.email, createdByUid: ctx.uid, createdAt: serverTimestamp(),

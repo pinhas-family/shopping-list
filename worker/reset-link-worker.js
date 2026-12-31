@@ -284,6 +284,13 @@ export async function generateResetLink(email, env, deps = {}) {
 // Admin creates a login account with a random temporary password nobody
 // knows; the member sets their own password via the reset link.
 export async function createUserAccount(email, env, deps = {}) {
+  // Issue #104: a member who verified a real email no longer has the
+  // username as their account email. Resolve the existing account first
+  // (including the recovery mapping) so inviting them again reuses the
+  // same uid instead of creating a second account under the username.
+  const existingUid = await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(
+    email, env, deps).catch(() => null);
+  if (existingUid) return { created: false, exists: true, uid: existingUid };
   const fetchFn = deps.fetch || fetch;
   const accessToken = deps.accessToken ||
     await serviceAccountAccessToken(env, deps);
@@ -300,11 +307,13 @@ export async function createUserAccount(email, env, deps = {}) {
       },
       body: JSON.stringify({ email, password: tempPassword, emailVerified: false }),
     });
-  if (res.status === 409) return { created: false, exists: true };
+  if (res.status === 409) return { created: false, exists: true,
+    uid: await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(email, env, deps).catch(() => null) };
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     const msg = String(data?.error?.message || '');
-    if (msg.includes('EMAIL_EXISTS')) return { created: false, exists: true };
+    if (msg.includes('EMAIL_EXISTS')) return { created: false, exists: true,
+      uid: await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(email, env, deps).catch(() => null) };
     throw new Error('create_failed');
   }
   const data = await res.json();

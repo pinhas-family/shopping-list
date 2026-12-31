@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   registerRecoveryEmail, sendForgotPassword, loginWithUsernamePassword,
-  lookupUidWithRecovery, isRealEmail,
+  lookupUidWithRecovery, isRealEmail, createUserAccount,
 } from '../worker/reset-link-worker.js';
 
 const env = { FIREBASE_PROJECT_ID: 'p', FIREBASE_API_KEY: 'key' };
@@ -62,4 +62,17 @@ test('code lookup falls back to mapping uid after email change', async () => {
   await s.put(FAKE, { realEmail: 'talmor@example.com', uid: 'u9' });
   assert.equal(await lookupUidWithRecovery(FAKE, env,
     { recoveryStore: s, lookupUserUid: async () => null }), 'u9');
+});
+
+test('inviting again after verified email reuses the same uid (#104)', async () => {
+  const s = store();
+  await s.put(FAKE, { realEmail: 'talmor@example.com', uid: 'u9' });
+  let created = false;
+  const result = await createUserAccount(FAKE, env, {
+    recoveryStore: s,
+    lookupUserUid: async () => null, // account email is now the real email
+    fetch: async () => { created = true; throw new Error('must not create'); },
+  });
+  assert.deepEqual(result, { created: false, exists: true, uid: 'u9' });
+  assert.equal(created, false);
 });

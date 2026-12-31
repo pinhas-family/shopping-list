@@ -83,6 +83,105 @@ service cloud.firestore {
         && request.resource.data.deletedAt == 0;
     }
 
+
+    // Issue #104: an invite is addressed by uid, so verifying a real
+    // email (which changes the account email) cannot hide it. The email
+    // match remains only for invites created before uid was stored.
+    function inviteForMe(data) {
+      return signedIn() && (
+        data.get('uid', '') == request.auth.uid
+        || data.get('emailLower', '') == emailLower());
+    }
+    function validInviteCreate(data) {
+      return data.keys().hasOnly(
+             ['uid','emailLower','role','householdName','status','expiresAt',
+              'createdAt','createdByUid'])
+        && (!('uid' in data) || (data.uid is string
+              && data.uid.size() > 0 && data.uid.size() <= 128))
+        && data.emailLower is string
+        && data.emailLower.size() > 0 && data.emailLower.size() <= 254
+        && data.role in ['member','owner']
+        && data.status == 'pending'
+        && data.expiresAt > request.time
+        && data.createdByUid == request.auth.uid;
+    }
+
+    // Issue #105: bounded item/purchase shapes. Firestore rules cannot
+    // iterate a list of maps, so a purchase snapshot is one bounded JSON
+    // string plus a creator map used by undo (issue #106).
+    function validItemFields(data) {
+      return data.keys().size() <= 16
+        && (!('text' in data) || (data.text is string
+              && data.text.size() > 0 && data.text.size() <= 200))
+        && (!('name' in data) || (data.name is string
+              && data.name.size() <= 200))
+        && (!('done' in data) || data.done is bool)
+        && (!('due' in data) || (data.due is string && data.due.size() <= 20))
+        && (!('cat' in data) || (data.cat is string && data.cat.size() <= 40))
+        && (!('listId' in data) || (data.listId is string
+              && data.listId.size() > 0 && data.listId.size() <= 100))
+        && (!('qty' in data) || (data.qty is number
+              && data.qty > 0 && data.qty <= 999))
+        && (!('createdBy' in data) || (data.createdBy is string
+              && data.createdBy.size() <= 254))
+        && (!('createdByUid' in data) || (data.createdByUid is string
+              && data.createdByUid.size() <= 128))
+        && (!('createdAt' in data) || data.createdAt is timestamp
+              || data.createdAt is int)
+        && (!('doneBy' in data) || (data.doneBy is string
+              && data.doneBy.size() <= 254))
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('deletedAt' in data) || (data.deletedAt is int
+              && data.deletedAt >= 0))
+        && (!('deletedBy' in data) || (data.deletedBy is string
+              && data.deletedBy.size() <= 254))
+        && (!('restoredFromPurchaseId' in data)
+              || (data.restoredFromPurchaseId is string
+                  && data.restoredFromPurchaseId.size() <= 100));
+    }
+    function validItemCreate(data) {
+      return data.keys().hasOnly(
+             ['text','name','kind','done','due','cat','listId','qty',
+              'createdBy','createdByUid','createdAt','doneBy','deleted',
+              'deletedAt','deletedBy','restoredFromPurchaseId'])
+        && validItemFields(data)
+        && data.text is string && data.listId is string
+        && data.createdByUid is string;
+    }
+    function validPurchase(data) {
+      return data.keys().hasOnly(
+             ['kind','listId','listName','itemsJson','itemCreators','count',
+              'by','byUid','text','createdAt'])
+        && data.kind == 'purchase'
+        && data.listId is string && data.listId.size() <= 100
+        && data.listName is string && data.listName.size() <= 40
+        && data.itemsJson is string && data.itemsJson.size() <= 200000
+        && data.itemCreators is map
+        && data.count is int && data.count >= 1 && data.count <= 400
+        && data.itemCreators.size() == data.count
+        && data.by is string && data.by.size() <= 254
+        && data.byUid == request.auth.uid
+        && data.text is string && data.text.size() <= 40
+        && (data.createdAt is timestamp || data.createdAt is int);
+    }
+    // Issue #106: undo may recreate an item under its ORIGINAL creator
+    // only when that creator is recorded in the purchase being deleted
+    // in the same batch/transaction.
+    function restoredFromHouseholdPurchase(hid, itemId, data) {
+      return 'restoredFromPurchaseId' in data
+        && exists(/databases/$(database)/documents/households/$(hid)/purchases/$(data.restoredFromPurchaseId))
+        && !existsAfter(/databases/$(database)/documents/households/$(hid)/purchases/$(data.restoredFromPurchaseId))
+        && get(/databases/$(database)/documents/households/$(hid)/purchases/$(data.restoredFromPurchaseId))
+             .data.itemCreators[itemId] == data.createdByUid;
+    }
+    function restoredFromLegacyPurchase(itemId, data) {
+      return 'restoredFromPurchaseId' in data
+        && exists(/databases/$(database)/documents/items/$(data.restoredFromPurchaseId))
+        && !existsAfter(/databases/$(database)/documents/items/$(data.restoredFromPurchaseId))
+        && get(/databases/$(database)/documents/items/$(data.restoredFromPurchaseId))
+             .data.itemCreators[itemId] == data.createdByUid;
+    }
+
     // Admin registry (issue #15): only a global admin may grant or
     // remove global-admin status, and never for themselves (so the
     // acting admin always remains; the last admin cannot be removed
@@ -152,7 +251,7 @@ service cloud.firestore {
               && request.resource.data.inviteId is string
               && exists(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId))
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.status == 'pending'
-              && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.emailLower == emailLower()
+              && inviteForMe(get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data)
               && get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.expiresAt > request.time
               && request.resource.data.role ==
                    get(/databases/$(database)/documents/households/$(hid)/invites/$(request.resource.data.inviteId)).data.get('role','member')
@@ -195,23 +294,13 @@ service cloud.firestore {
       }
 
       match /invites/{inviteId} {
-        allow get: if isAdmin() || isOwner(hid)
-          || (signedIn() && resource.data.emailLower == emailLower());
+        allow get: if isAdmin() || isOwner(hid) || inviteForMe(resource.data);
         allow list: if isAdmin() || isOwner(hid);
-        allow create: if isAdmin()
-          || (isOwner(hid)
-              && request.resource.data.keys().hasOnly(
-                   ['emailLower','role','householdName','status','expiresAt',
-                    'createdAt','createdByUid'])
-              && request.resource.data.emailLower is string
-              && request.resource.data.role in ['member','owner']
-              && request.resource.data.status == 'pending'
-              && request.resource.data.expiresAt > request.time
-              && request.resource.data.createdByUid == request.auth.uid);
+        allow create: if (isAdmin() || isOwner(hid))
+          && validInviteCreate(request.resource.data);
         // Invitee may only move pending -> accepted for their own invite.
         allow update: if isAdmin() || isOwner(hid)
-          || (signedIn()
-              && resource.data.emailLower == emailLower()
+          || (inviteForMe(resource.data)
               && resource.data.status == 'pending'
               && resource.data.expiresAt > request.time
               && request.resource.data.status == 'accepted'
@@ -238,12 +327,14 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read: if isMember(hid);
         allow create: if isMember(hid)
-          && request.resource.data.createdByUid == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 200
-          && request.resource.data.listId is string;
+          && validItemCreate(request.resource.data)
+          && (request.resource.data.createdByUid == request.auth.uid
+              || restoredFromHouseholdPurchase(hid, itemId, request.resource.data));
         allow update: if isMember(hid)
+          && validItemFields(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['cat','due','done','doneBy','qty',
+                         'deleted','deletedAt','deletedBy'])
           && request.resource.data.get('createdByUid', '')
                == resource.data.get('createdByUid', '')
           && request.resource.data.get('createdAt', '')
@@ -288,10 +379,7 @@ service cloud.firestore {
 
       match /purchases/{purchaseId} {
         allow read: if isMember(hid);
-        allow create: if isMember(hid)
-          && request.resource.data.byUid == request.auth.uid
-          && request.resource.data.items is list
-          && request.resource.data.count is int;
+        allow create: if isMember(hid) && validPurchase(request.resource.data);
         allow update: if false;
         allow delete: if isMember(hid); // undo-purchase flow
       }
@@ -420,11 +508,18 @@ service cloud.firestore {
     }
     match /items/{id} {
       allow read: if isFamily();
-      allow create: if isFamily()
-        && request.resource.data.text is string
-        && request.resource.data.text.size() > 0
-        && request.resource.data.text.size() <= 200;
+      allow create: if isFamily() && (
+        (request.resource.data.get('kind', '') == 'purchase'
+          && validPurchase(request.resource.data))
+        || (validItemCreate(request.resource.data)
+          && (request.resource.data.createdByUid == request.auth.uid
+              || restoredFromLegacyPurchase(id, request.resource.data))));
       allow update: if isFamily()
+        && resource.data.get('kind', '') != 'purchase'
+        && validItemFields(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['cat','due','done','doneBy','qty',
+                       'deleted','deletedAt','deletedBy'])
         && request.resource.data.text is string
         && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 200
@@ -455,7 +550,7 @@ service cloud.firestore {
       allow list: if signedIn() && resource.data.uid == request.auth.uid;
     }
     match /{path=**}/invites/{inviteId} {
-      allow list: if signedIn() && resource.data.emailLower == emailLower();
+      allow list: if inviteForMe(resource.data);
     }
 
     // Default deny for everything else.

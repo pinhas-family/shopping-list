@@ -25,6 +25,8 @@ export interface Purchase {
   listId?: string
   listName?: string
   items?: ShopItem[]
+  itemsJson?: string
+  itemCreators?: Record<string, string>
   count?: number
   by?: string
   byUid?: string
@@ -34,6 +36,7 @@ export interface Purchase {
 export interface Invite {
   id: string
   householdId: string
+  uid?: string
   householdName?: string
   emailLower?: string
   role?: string
