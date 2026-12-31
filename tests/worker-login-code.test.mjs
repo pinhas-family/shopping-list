@@ -177,13 +177,20 @@ test('household manager mints code only for own household people', async () => {
       return ok(fields({ active: true, role: 'owner' }));
     }
     if (url.includes('/households/home1/members?')) {
-      return ok({ documents: [fields({ emailLower: EMAIL, active: true })] });
+      return ok({ documents: [{
+        name: 'projects/x/databases/(default)/documents/households/home1/members/uid-anava',
+        ...fields({ uid: 'uid-anava', emailLower: EMAIL, active: true }),
+      }] });
     }
     if (url.includes('/households/home1/invites?')) return ok({ documents: [] });
+    if (url.includes('/documents/admins/uid-anava')) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
     return { ok: false, status: 403, json: async () => ({}) };
   };
   const asOwner = {
     ...deps(store),
+    accessToken: 'service-token',
     fetch: firestoreFetch,
     verifyIdToken: async () => ({ sub: 'owner-uid', email: 'roey@fridkovski.shoppinglist' }),
   };
@@ -207,6 +214,82 @@ test('household manager mints code only for own household people', async () => {
     req('/login-code/create', { email: EMAIL },
       { authorization: 'Bearer x' }), env, asOwner);
   assert.equal(noHousehold.status, 403);
+});
+
+// Issue #101: a household manager must not mint a login code or reset
+// link for a global admin in the household (that is signing in as the
+// admin). A regular member of the same household still gets help.
+test('household manager cannot mint code or reset for a global admin', async () => {
+  const store = memoryStore();
+  const fields = (o) => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) =>
+    [k, typeof v === 'boolean' ? { booleanValue: v } :
+      typeof v === 'number' ? { integerValue: String(v) } : { stringValue: v }])) });
+  const memberDoc = (uid, email) => ({
+    name: `projects/x/databases/(default)/documents/households/home1/members/${uid}`,
+    ...fields({ uid, emailLower: email, active: true }),
+  });
+  const firestoreFetch = async (url) => {
+    const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+    if (url.includes('/households/home1/members/owner-uid')) {
+      return ok(fields({ active: true, role: 'owner' }));
+    }
+    if (url.includes('/households/home1/members?')) {
+      return ok({ documents: [
+        memberDoc('uid-anava', EMAIL),
+        memberDoc('uid-admin', 'ehud.pinhas2@gmail.com'),
+        memberDoc('uid-admin2', 'second-admin@example.com'),
+      ] });
+    }
+    if (url.includes('/households/home1/invites?')) {
+      return ok({ documents: [fields({
+        emailLower: 'invited-admin@example.com', status: 'pending',
+        expiresAt: new Date(Date.now() + 86400e3).toISOString(),
+      })] });
+    }
+    if (url.includes('/documents/admins/uid-anava')) {
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+    if (url.includes('/documents/admins/uid-admin') ||
+        url.includes('/documents/admins/uid-invited-admin')) {
+      return ok(fields({ active: true, minAuthTime: 0 }));
+    }
+    return { ok: false, status: 403, json: async () => ({}) };
+  };
+  let resetCalls = 0;
+  const asOwner = {
+    ...deps(store),
+    accessToken: 'service-token',
+    fetch: firestoreFetch,
+    lookupUserUid: async (email) => ({
+      [EMAIL]: 'uid-anava',
+      'invited-admin@example.com': 'uid-invited-admin',
+    }[email] || null),
+    generateResetLink: async () => { resetCalls++; return 'https://example.test/reset'; },
+    verifyIdToken: async () => ({ sub: 'owner-uid', email: 'roey@fridkovski.shoppinglist' }),
+  };
+  const auth = { authorization: 'Bearer <redacted>' };
+  // Regular member: still allowed.
+  const regular = await handleRequest(
+    req('/login-code/create', { email: EMAIL, householdId: 'home1' }, auth),
+    env, asOwner);
+  assert.equal(regular.status, 200);
+  // Global admin member (bootstrap email and registry-only admin): denied.
+  for (const email of ['ehud.pinhas2@gmail.com', 'second-admin@example.com']) {
+    const code = await handleRequest(
+      req('/login-code/create', { email, householdId: 'home1' }, auth), env, asOwner);
+    assert.equal(code.status, 403, email);
+    const reset = await handleRequest(
+      req('/reset-link', { email, householdId: 'home1' }, auth), env, asOwner);
+    assert.equal(reset.status, 403, email);
+  }
+  // Invited global admin (no member doc yet): denied too.
+  const invited = await handleRequest(
+    req('/login-code/create',
+      { email: 'invited-admin@example.com', householdId: 'home1' }, auth),
+    env, asOwner);
+  assert.equal(invited.status, 403);
+  assert.equal(resetCalls, 0);
+  assert.equal(store.map.has('ehud.pinhas2@gmail.com'), false);
 });
 
 test('talmor is not a global admin; ehud is', async () => {

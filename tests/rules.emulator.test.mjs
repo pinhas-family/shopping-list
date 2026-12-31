@@ -118,6 +118,15 @@ async function seed() {
     await inv('inv-husband2', 'husband2@pinhas.shoppinglist', 'pending', 86400e3);
     await inv('inv-expired', 'expired@pinhas.shoppinglist', 'pending', -1000);
     await inv('inv-revoked', 'revoked@pinhas.shoppinglist', 'revoked', 86400e3);
+    // Issue #102: invite role is the only role an invitee may take.
+    await setDoc(doc(d, 'households', 'new-home', 'invites', 'inv-member-role'), {
+      emailLower: 'member-role@pinhas.shoppinglist', role: 'member',
+      status: 'pending', expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+    });
+    await setDoc(doc(d, 'households', 'new-home', 'invites', 'inv-owner-role'), {
+      emailLower: 'owner-role@pinhas.shoppinglist', role: 'owner',
+      status: 'pending', expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+    });
   });
 }
 
@@ -260,6 +269,36 @@ test('invite accept only by correct account, pending and unexpired', async () =>
     { status: 'accepted', acceptedByUid: invitee.uid, acceptedAt: Timestamp.now() }));
   // Now a member: can read shopping data.
   await assertSucceeds(getDoc(doc(d, 'households', 'new-home', 'items', 'item1')));
+});
+
+// Issue #102: an invitee cannot promote themselves to household
+// manager, add extra fields, or claim another identity. The exact
+// invited role still works, including an invited manager.
+test('invitee cannot take a higher role than the invite', async () => {
+  const member = { uid: 'member-role-uid', email: 'member-role@pinhas.shoppinglist' };
+  const d = db(member);
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'owner',
+      active: true, inviteId: 'inv-member-role' }));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role', globalAdmin: true }));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: 'someone-else', emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role' }));
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role', joinedAt: serverTimestamp() }));
+
+  const owner = { uid: 'owner-role-uid', email: 'owner-role@pinhas.shoppinglist' };
+  await assertSucceeds(setDoc(
+    doc(db(owner), 'households', 'new-home', 'members', owner.uid),
+    { uid: owner.uid, emailLower: owner.email, role: 'owner',
+      active: true, inviteId: 'inv-owner-role', joinedAt: serverTimestamp() }));
 });
 
 test('expired and revoked invites rejected', async () => {
