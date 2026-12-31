@@ -29,32 +29,37 @@ npm ci
 npm run dev     # פיתוח מקומי של React מתוך app/
 npm test        # טסטי מאגר + טסטי React
 npm run lint    # ESLint + בדיקת TypeScript של React
+npm run check:source # מקור React חי ב־app/ במאגר
 npm run audit   # חבילות פגיעות בשורש וב־app/
 npm run build   # בניית React ל־app/dist
 npm run size    # תקציב גודל, כולל בניית React אמיתית
 ```
 
-כל הקוד והמסמכים נשמרים בגיט ונגישים משם. הסדר: פיתוח בבראנץ, פריוויו ובדיקת אהוד, מיזוג ל־`main`, ורק אז פרסום באישורו המפורש. סודות וגיבויים פרטיים מחוץ למאגר הציבורי.
+כל הקוד והמסמכים נשמרים בגיט ונגישים משם. אין קוד חי רק מקומית ואסור לפרסם ממקור חיצוני למאגר. הסדר: פיתוח בבראנץ, פריוויו ובדיקת אהוד, מיזוג ל־`main`, ורק אז פרסום מהקומיט הממוזג באישורו המפורש של אהוד. `npm run check:source` רץ ב־CI דרך `npm test`. סודות וגיבויים פרטיים מחוץ למאגר הציבורי.
 
 ## מבנה תיקיות
 
 ```text
 app/                 קוד React החי
+  index.html         מעטפת האפליקציה
+  package.json       חבילות ופקודות האפליקציה
+  vite.config.ts     הגדרות Vite ו־PWA
   src/
     App.tsx          הרכבת האפליקציה
     main.tsx         נקודת הכניסה
-    features/        כל פיצ'ר בתיקייה, עם הטסטים שלו לידו
-    shared/          רק קוד משותף באמת: Firebase, טיפוסים, עיצוב ורכיבי UI
-  public/            אייקון וקבצי PWA
-  assets/            נכסי התקנה כ־base64, משוחזרים לפני בנייה
-  scripts/           סקריפטי בנייה של האפליקציה
-worker/              שרת Cloudflare הקטן
+    features/        14 פיצ'רים, כל אחד בתיקייה עם הטסטים שלו לידו
+    shared/          רק קוד משותף באמת: Firebase, טיפוסים, תאריכים, עיצוב ורכיבי UI
+  public/            אייקון וכותרות PWA
+  assets/            סרטוני ותמונות התקנה כ־base64, משוחזרים לפני בנייה
+  scripts/           הכנת נכסי ההתקנה לבנייה
+worker/              שרת Cloudflare הקטן והגדרות הפרסום שלו
 tests/               טסטי מאגר, Worker, חוקי Firestore וגודל בנייה
-tools/               כלי בדיקת גודל ומיגרציה
-.github/             CI ו־CodeQL
+tools/               בדיקות גודל וכלי מיגרציה
+prototype/           אב־טיפוס קודם, לא מקור האפליקציה החיה
+.github/             CI, CodeQL, Dependabot ותבניות כרטיסים
 firestore.rules      חוקי פרטיות
 firestore.indexes.json  אינדקסי Firestore
-docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, פרסום ונתונים
+docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, משימות, פרסום ונתונים
 AGENTS.md            כללי עבודה. קרא קודם.
 ```
 
@@ -67,5 +72,6 @@ AGENTS.md            כללי עבודה. קרא קודם.
 - [פיצרים](docs/features-he.md)
 - [החלטות](docs/decisions-he.md)
 - [חבילות ולמה](docs/packages-he.md)
+- [משימות](docs/tasks-he.md)
 - [פרסום וחזרה](docs/deploy-rollback-he.md)
 - [מבנה נתונים](docs/data-model-he.md)
