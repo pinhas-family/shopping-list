@@ -148,6 +148,16 @@ service cloud.firestore {
         && data.text is string && data.listId is string
         && data.createdByUid is string;
     }
+    // Legacy docs may lack listId/createdByUid; bound them when present
+    // without breaking the old collection's existing shape.
+    function validLegacyItemCreate(data) {
+      return data.keys().hasOnly(
+             ['text','name','kind','done','due','cat','listId','qty',
+              'createdBy','createdByUid','createdAt','doneBy','deleted',
+              'deletedAt','deletedBy','restoredFromPurchaseId'])
+        && validItemFields(data)
+        && data.text is string;
+    }
     function validPurchase(data) {
       return data.keys().hasOnly(
              ['kind','listId','listName','itemsJson','itemCreators','count',
@@ -511,8 +521,9 @@ service cloud.firestore {
       allow create: if isFamily() && (
         (request.resource.data.get('kind', '') == 'purchase'
           && validPurchase(request.resource.data))
-        || (validItemCreate(request.resource.data)
-          && (request.resource.data.createdByUid == request.auth.uid
+        || (validLegacyItemCreate(request.resource.data)
+          && (!('createdByUid' in request.resource.data)
+              || request.resource.data.createdByUid == request.auth.uid
               || restoredFromLegacyPurchase(id, request.resource.data))));
       allow update: if isFamily()
         && resource.data.get('kind', '') != 'purchase'

@@ -207,8 +207,10 @@ test('admin cannot read new household shopping data but can manage', async () =>
     { role: 'member', active: true }));
   await assertSucceeds(setDoc(
     doc(d, 'households', 'new-home', 'invites', 'inv-new'), {
-      emailLower: 'someone@pinhas.shoppinglist', status: 'pending',
+      uid: 'someone-uid', emailLower: 'someone@pinhas.shoppinglist',
+      role: 'member', householdName: 'משפחת קלינגר', status: 'pending',
       expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: serverTimestamp(), createdByUid: ADMIN.uid,
     }));
   // Admin IS a member of original household.
   await assertSucceeds(getDoc(doc(d, 'households', 'pinhas', 'items', 'item1')));
@@ -870,7 +872,7 @@ test('undo purchase restores original creator only with the purchase', async () 
     restored(DAUGHTER.uid, 'undo-purchase')));
   const forged = writeBatch(d);
   forged.set(doc(d, 'households', 'new-home', 'items', 'restored-item'),
-    restored(HUSBAND.uid, 'undo-purchase'));
+    restored(ORIG.uid, 'undo-purchase'));
   forged.delete(doc(d, 'households', 'new-home', 'purchases', 'undo-purchase'));
   await assertFails(forged.commit());
   // Real undo: original creator restored, purchase deleted together.
