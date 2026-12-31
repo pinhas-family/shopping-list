@@ -8,6 +8,7 @@ import {
 
 export function SelfPasswordDialog(props: {
   email: string
+  username: string
   current: string
   newPassword: string
   again: string
@@ -27,10 +28,11 @@ export function SelfPasswordDialog(props: {
         onSubmit={props.onSubmit}>
         <PopupHead id="selfPwTitle" title="שינוי הסיסמה שלי" onClose={props.onClose} />
         <p className="sub" dir="auto">{props.email}</p>
+        <input type="hidden" name="username" autoComplete="username" value={props.username} readOnly />
         <p className="sub">סיסמה היא גיבוי בלבד, אפשר להמשיך להיכנס בקוד. נכנסתם בקוד ואין לכם סיסמה? השאירו את הסיסמה הנוכחית ריקה וקבעו חדשה.</p>
         <label className="field-label" htmlFor="pwCurrent">סיסמה נוכחית</label>
         <div className="pw-wrap">
-          <input id="pwCurrent" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
+          <input id="pwCurrent" name="current-password" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
             autoComplete="current-password" value={props.current}
             placeholder="ריק אם נכנסתם בקוד"
             onChange={(e) => props.onCurrent(e.target.value)} />
@@ -39,11 +41,11 @@ export function SelfPasswordDialog(props: {
             onClick={props.onToggleFields}>{props.showFields ? '👁' : '🙈'}</button>
         </div>
         <label className="field-label" htmlFor="pwNew">סיסמה חדשה (לפחות 6 תווים)</label>
-        <input id="pwNew" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
+        <input id="pwNew" name="new-password" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
           autoComplete="new-password" minLength={6} maxLength={128} value={props.newPassword}
           onChange={(e) => props.onNewPassword(e.target.value)} required />
         <label className="field-label" htmlFor="pwAgain">אימות סיסמה חדשה</label>
-        <input id="pwAgain" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
+        <input id="pwAgain" name="confirm-new-password" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
           autoComplete="new-password" minLength={6} maxLength={128} value={props.again}
           onChange={(e) => props.onAgain(e.target.value)} required />
         <button type="button" className="link"

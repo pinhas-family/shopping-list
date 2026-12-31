@@ -22,9 +22,10 @@ export function ResetPasswordScreen(props: {
         <form className="card login-card" onSubmit={props.onSubmit}>
           <h1 style={{ textAlign: 'center', fontSize: 22, margin: 0 }}>הגדרת סיסמה חדשה</h1>
           <p className="sub" dir="auto">{props.resetAccount}</p>
+          <input type="hidden" name="username" autoComplete="username" value={props.resetAccount} readOnly />
           <label className="sr-only" htmlFor="resetPw1">סיסמה חדשה</label>
           <div className="pw-wrap">
-            <input id="resetPw1" className="text-input" type={props.showResetPw ? 'text' : 'password'}
+            <input id="resetPw1" name="new-password" className="text-input" type={props.showResetPw ? 'text' : 'password'}
               autoComplete="new-password" placeholder="סיסמה חדשה (לפחות 6 תווים)" dir="ltr"
               value={props.resetPw1} onChange={(e) => props.onPw1(e.target.value)} />
             <button type="button" className="pw-eye"
@@ -32,7 +33,7 @@ export function ResetPasswordScreen(props: {
               onClick={props.onTogglePw}>{props.showResetPw ? '👁' : '🙈'}</button>
           </div>
           <label className="sr-only" htmlFor="resetPw2">אימות סיסמה</label>
-          <input id="resetPw2" className="text-input" type={props.showResetPw ? 'text' : 'password'}
+          <input id="resetPw2" name="confirm-new-password" className="text-input" type={props.showResetPw ? 'text' : 'password'}
             autoComplete="new-password" placeholder="אימות סיסמה" dir="ltr"
             value={props.resetPw2} onChange={(e) => props.onPw2(e.target.value)} />
           <div className="error" role="status">{props.resetMsg}</div>
@@ -81,13 +82,13 @@ export function LoginScreen(props: {
               onClick={() => props.onMode('password')}>כניסה עם סיסמה</button>
           </div>
           <label className="sr-only" htmlFor="username">שם כניסה</label>
-          <input id="username" className="text-input" type="text" autoComplete="username" dir="ltr"
+          <input id="username" name="username" className="text-input" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} dir="ltr"
             placeholder="שם כניסה"
             value={props.username} onChange={(e) => props.onUsername(e.target.value)} required />
           {props.loginMode === 'code' && (
             <>
               <label className="sr-only" htmlFor="loginCode">קוד כניסה</label>
-              <input id="loginCode" className="text-input code-input" type="text"
+              <input id="loginCode" name="one-time-code" className="text-input code-input" type="text"
                 inputMode="numeric" autoComplete="one-time-code" dir="ltr"
                 placeholder="קוד בן 8 ספרות" maxLength={9}
                 value={props.loginCode}
@@ -99,7 +100,7 @@ export function LoginScreen(props: {
           {props.loginMode === 'password' && (<>
             <label className="sr-only" htmlFor="password">סיסמה</label>
             <div className="pw-wrap">
-              <input id="password" className="text-input" type={props.showPassword ? 'text' : 'password'}
+              <input id="password" name="password" className="text-input" type={props.showPassword ? 'text' : 'password'}
                 autoComplete="current-password" dir="ltr" placeholder="סיסמה"
                 value={props.password} onChange={(e) => props.onPassword(e.target.value)} required />
               <button type="button" className="pw-eye"
@@ -147,10 +148,11 @@ export function ChoosePasswordDialog(props: {
         aria-labelledby="choosePwTitle" onSubmit={props.onSubmit}>
         <h2 id="choosePwTitle" style={{ textAlign: 'center', margin: 0 }}>בחירת סיסמה</h2>
         <p className="sub" dir="auto">{props.username}</p>
+        <input type="hidden" name="username" autoComplete="username" value={props.username} readOnly />
         <p className="sub">נכנסתם עם קוד חד־פעמי. בחרו סיסמה, ובפעם הבאה תיכנסו עם שם הכניסה והסיסמה, בלי לבקש קוד מהמנהל.</p>
         <label className="field-label" htmlFor="choosePwNew">סיסמה חדשה (לפחות 6 תווים)</label>
         <div className="pw-wrap">
-          <input id="choosePwNew" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
+          <input id="choosePwNew" name="new-password" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
             autoComplete="new-password" minLength={6} maxLength={128} value={props.newPassword}
             onChange={(e) => props.onNewPassword(e.target.value)} required />
           <button type="button" className="pw-eye"
@@ -158,7 +160,7 @@ export function ChoosePasswordDialog(props: {
             onClick={props.onToggleFields}>{props.showFields ? '👁' : '🙈'}</button>
         </div>
         <label className="field-label" htmlFor="choosePwAgain">אימות סיסמה חדשה</label>
-        <input id="choosePwAgain" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
+        <input id="choosePwAgain" name="confirm-new-password" className="text-input" type={props.showFields ? 'text' : 'password'} dir="ltr"
           autoComplete="new-password" minLength={6} maxLength={128} value={props.again}
           onChange={(e) => props.onAgain(e.target.value)} required />
         <div className="verify-actions">
