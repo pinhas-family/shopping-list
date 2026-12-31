@@ -235,7 +235,11 @@ export default function Management({ user, globalAdmin, ownHousehold, showToast 
         body: JSON.stringify({ email, householdId: selected.id }),
       })
       if (!res.ok) { showToast('יצירת החשבון נכשלה'); return }
+      const account = await res.json().catch(() => ({})) as { uid?: string }
       await setDoc(doc(collection(db, 'households', selected.id, 'invites')), {
+        // Issue #104: address the invite by uid so a later verified real
+        // email does not hide it; emailLower stays for display/legacy.
+        ...(account.uid ? { uid: account.uid } : {}),
         emailLower: email, role, householdName: selected.name, status: 'pending',
         expiresAt: new Date(Date.now() + 7 * 86400000), createdAt: serverTimestamp(),
         createdByUid: user.uid,
