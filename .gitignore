@@ -1,3 +1,8 @@
 node_modules/
 *.log
 .wrangler/
+
+# React app build output and restored binary install assets
+app/dist/
+app/public/install-*.mp4
+app/public/install-*.png

@@ -17,7 +17,7 @@
 - Vite + React + TypeScript, עיצוב CSS משלנו, עברית RTL, PWA.
 - Firebase: התחברות, Firestore לנתונים, חוקי אבטחה לפרטיות משקי בית, סנכרון ואופליין.
 - Cloudflare Pages: אירוח האפליקציה. Cloudflare Worker: שרת קטן לקוד כניסה, איפוס סיסמה ויצירת חשבון.
-- GitHub: קוד, תיעוד ובדיקות CI לחוקים.
+- GitHub: כל קוד האפליקציה במאגר (`app/`), תיעוד ובדיקות CI לטסטי React, בנייה, גודל וחוקי פרטיות.
 - הכול בתוכניות חינם, בלי חיוב.
 
 Cloudflare מציג את המסך ומריץ את השרת הקטן. Firebase בודק כניסה ושומר נתונים.
@@ -25,20 +25,21 @@ Cloudflare מציג את המסך ומריץ את השרת הקטן. Firebase ב
 ## איך מריצים ובודקים
 
 ```bash
-npm install
-npm run dev     # פיתוח מקומי
-npm test        # טסטי פונקציונליות
-npm run lint    # ESLint
-npm run audit   # חבילות פגיעות
-npm run build   # בנייה
+npm ci
+npm run dev     # פיתוח מקומי של React מתוך app/
+npm test        # טסטי מאגר + טסטי React
+npm run lint    # ESLint + בדיקת TypeScript של React
+npm run audit   # חבילות פגיעות בשורש וב־app/
+npm run build   # בניית React ל־app/dist
+npm run size    # תקציב גודל, כולל בניית React אמיתית
 ```
 
 לפני פרסום: כל הטסטים עוברים, בנייה עוברת, בדיקה בתצוגה מקדימה, ואישור מפורש של אהוד.
 
 ## מבנה תיקיות
 
-- `src/` קוד ה־React והטסטים.
-- `public/` אייקונים וקבצי PWA.
+- `app/` קוד ה־React החי והטסטים שלו. אין קוד חי רק מקומית.
+- `app/src/` מסכים, פיצ'רים וקוד משותף. `app/public/` אייקון וקבצי PWA.
 - `worker/` שרת Cloudflare הקטן.
 - `firestore.rules` חוקי פרטיות.
 - `docs/` תיעוד: ארכיטקטורה, פיצרים, החלטות, פרסום ומבנה נתונים.

@@ -8,6 +8,10 @@
 
 **כל פיצ'ר וכל שינוי מתועדים בגיט, בלי יוצא מן הכלל** — פיצ'ר, תיקון, שינוי התנהגות, חוקים, מבנה או תהליך. אין שינוי שנשאר רק בצ'אט או רק בייצור.
 
+## חוק קוד במאגר
+
+**כל קוד האפליקציה נשמר במאגר GitHub.** קוד React החי נמצא בתיקיית `app/`, עם הטסטים והנכסים שלו. אין קוד חי רק בסביבת עבודה מקומית, ואין שינוי קוד בלי בראנץ ו־PR. סודות, גיבויים וקבצים פרטיים לא נכנסים למאגר.
+
 ## חוק בראנץ ו־Worktree
 
 **בראנץ חובה לכל שינוי.** לא עובדים ישירות על `main`. כל שינוי נעשה בבראנץ נפרד שמקושר לכרטיס, וממוזג ל־`main` רק אחרי אישור פרסום מפורש של אהוד לאותו שינוי. כשעובדים על כמה דברים במקביל, לכל שינוי Worktree נפרד.
@@ -45,7 +49,7 @@
 
 ## בדיקות איכות ואבטחה
 
-- `npm run lint` — ESLint על קוד ה־JavaScript במאגר.
+- `npm run lint` — ESLint על קוד ה־JavaScript במאגר ובדיקת TypeScript של React ב־`app/`.
 - `npm run audit` — בדיקת חבילות פגיעות.
 - Dependabot בודק שבועית עדכוני npm ו־GitHub Actions ופותח PR לעדכון.
-- CI (`.github/workflows/ci.yml`) runs on every PR to `main` (lint, tests, build-size budget `npm run size`, `npm audit`, rules tests); CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #44, #21).
+- CI (`.github/workflows/ci.yml`) runs on every PR to `main`: lint + React TypeScript, repository tests + React tests (`npm test`), real React build-size budget (`npm run size` builds `app/dist`), `npm audit` for root and `app/`, and Firestore rules tests. CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #44, #21, #87).
