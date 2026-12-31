@@ -38,12 +38,27 @@ npm run size    # תקציב גודל, כולל בניית React אמיתית
 
 ## מבנה תיקיות
 
-- `app/` קוד ה־React החי והטסטים שלו. אין קוד חי רק מקומית.
-- `app/src/` מסכים, פיצ'רים וקוד משותף. `app/public/` אייקון וקבצי PWA.
-- `worker/` שרת Cloudflare הקטן.
-- `firestore.rules` חוקי פרטיות.
-- `docs/` תיעוד: ארכיטקטורה, פיצרים, החלטות, פרסום ומבנה נתונים.
-- `AGENTS.md` כללי עבודה. קרא קודם.
+```text
+app/                 קוד React החי
+  src/
+    App.tsx          הרכבת האפליקציה
+    main.tsx         נקודת הכניסה
+    features/        כל פיצ'ר בתיקייה, עם הטסטים שלו לידו
+    shared/          רק קוד משותף באמת: Firebase, טיפוסים, עיצוב ורכיבי UI
+  public/            אייקון וקבצי PWA
+  assets/            נכסי התקנה כ־base64, משוחזרים לפני בנייה
+  scripts/           סקריפטי בנייה של האפליקציה
+worker/              שרת Cloudflare הקטן
+tests/               טסטי מאגר, Worker, חוקי Firestore וגודל בנייה
+tools/               כלי בדיקת גודל ומיגרציה
+.github/             CI ו־CodeQL
+firestore.rules      חוקי פרטיות
+firestore.indexes.json  אינדקסי Firestore
+docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, פרסום ונתונים
+AGENTS.md            כללי עבודה. קרא קודם.
+```
+
+קבצים נוספים בשורש שייכים לכלי המאגר ולקוד קודם. מקור ה־React החי הוא `app/` בלבד, ואין קוד חי רק מקומית.
 
 ## תיעוד נוסף
 
@@ -51,5 +66,6 @@ npm run size    # תקציב גודל, כולל בניית React אמיתית
 - [ארכיטקטורה](docs/architecture/architecture-he.md)
 - [פיצרים](docs/features-he.md)
 - [החלטות](docs/decisions-he.md)
+- [חבילות ולמה](docs/packages-he.md)
 - [פרסום וחזרה](docs/deploy-rollback-he.md)
 - [מבנה נתונים](docs/data-model-he.md)
