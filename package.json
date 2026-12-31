@@ -19,5 +19,17 @@
     "firebase-tools": "^16.0.0",
     "globals": "^17.15.1",
     "wrangler": "^4.175.0"
+  },
+  "overrides": {
+    "ws": "8.23.4",
+    "wrangler": {
+      "undici": "8.14.1"
+    },
+    "miniflare": {
+      "undici": "8.14.1"
+    },
+    "@cloudflare/workers-utils": {
+      "undici": "8.14.1"
+    }
   }
 }
