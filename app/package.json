@@ -36,7 +36,8 @@
       "undici": "6.29.2"
     },
     "@firebase/firestore": {
-      "undici": "6.29.2"
+      "undici": "6.29.2",
+      "@grpc/grpc-js": "1.14.7"
     },
     "@firebase/functions": {
       "undici": "6.29.2"
