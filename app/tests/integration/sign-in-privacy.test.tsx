@@ -96,7 +96,7 @@ vi.mock('firebase/firestore', () => {
     collectionGroup: (_db: unknown, name: string) => ({ __col: 'group:' + name }),
     doc: (...args: unknown[]) => {
       const first = args[0] as { __col?: string }
-      if (first?.__col) return { __doc: first.__col + '/' + (args[1] ?? 'new' + (++h.counter)) }
+      if (first?.__col) return { __doc: first.__col + '/' + String(args[1] ?? 'new' + (++h.counter)) }
       return { __doc: args.slice(1).join('/') }
     },
     query: (col: { __col: string }, ...constraints: unknown[]) =>
