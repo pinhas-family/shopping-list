@@ -45,6 +45,7 @@ import { Toast } from './shared/ui/toast'
 import { AppHeader, PersonalButton } from './features/app-shell/app-header'
 import { ChoosePasswordDialog, LoginScreen, ResetPasswordScreen } from './features/auth/auth-screens'
 import { FAKE_USERNAME_RESET_MSG, forgotPasswordPlan } from './features/auth/forgot-password'
+import { offerPasswordToBrowser } from './features/auth/password-manager'
 import { todayString } from './shared/date'
 import { ItemRow } from './features/item-actions/item-row'
 import { InvitesCard } from './features/household-management/invites-card'
@@ -656,6 +657,7 @@ export default function App() {
         if (!res.ok || !data.token) throw firstErr
         await signInWithCustomToken(auth, data.token)
       }
+      void offerPasswordToBrowser(username, password)
       setPassword('')
     } catch (err) {
       setError(authErrorMessage((err as { code?: string }).code || ''))
@@ -795,6 +797,7 @@ export default function App() {
     if (resetPw1 !== resetPw2) { setResetMsg('הסיסמאות אינן זהות.'); return }
     try {
       await confirmPasswordReset(auth, resetCode, resetPw1)
+      void offerPasswordToBrowser(resetAccount, resetPw1)
       setResetMsg('הסיסמה הוחלפה. אפשר להיכנס לאפליקציה.')
       window.history.replaceState(null, '', window.location.pathname)
       setTimeout(() => setResetActive(false), 1200)
@@ -1345,7 +1348,10 @@ export default function App() {
         await reauthenticateWithCredential(user,
           EmailAuthProvider.credential(user.email, pwCurrent))
       }
+      const savedUsername = displayUsername(user.email)
+      const savedPassword = pwNew
       await updatePassword(user, pwNew)
+      void offerPasswordToBrowser(savedUsername, savedPassword)
       setShowSelfPw(false); setShowChoosePw(false); setPwCurrent(''); setPwNew(''); setPwAgain('')
       showToast('הסיסמה הוחלפה')
     } catch { showToast('שינוי הסיסמה נכשל. בדקו את הסיסמה הנוכחית, או היכנסו שוב בקוד ונסו מיד.') }
@@ -1746,7 +1752,7 @@ export default function App() {
       )}
 
       {showSelfPw && (
-        <Suspense fallback={null}><SelfPasswordDialog email={user?.email || ''} current={pwCurrent}
+        <Suspense fallback={null}><SelfPasswordDialog email={user?.email || ''} username={myUsername} current={pwCurrent}
           newPassword={pwNew} again={pwAgain} showFields={showSelfPwFields}
           busy={pwBusy} onCurrent={setPwCurrent} onNewPassword={setPwNew}
           onAgain={setPwAgain}

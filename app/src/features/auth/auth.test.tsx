@@ -145,7 +145,10 @@ beforeEach(() => {
     return h.fetchImpl(String(url), init)
   }) as typeof fetch
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  delete (globalThis as { PasswordCredential?: unknown }).PasswordCredential
+})
 
 describe('login with one-time code, no password', () => {
   it('WhatsApp link prefills username, 8-digit code auto-submits and signs in', async () => {
@@ -287,6 +290,12 @@ describe('sign out, sign in again, password backup', () => {
     fireEvent.change(await screen.findByLabelText('קוד כניסה'), { target: { value: '55556666' } })
     expect(await screen.findByRole('dialog', { name: 'בחירת סיסמה' })).toBeInTheDocument()
     expect(screen.getByText(/בלי לבקש קוד מהמנהל/)).toBeInTheDocument()
+    expect(document.querySelector('input[name="username"]'))
+      .toHaveAttribute('autocomplete', 'username')
+    expect(screen.getByLabelText('סיסמה חדשה (לפחות 6 תווים)'))
+      .toHaveAttribute('name', 'new-password')
+    expect(screen.getByLabelText('סיסמה חדשה (לפחות 6 תווים)'))
+      .toHaveAttribute('autocomplete', 'new-password')
     fireEvent.change(screen.getByLabelText('סיסמה חדשה (לפחות 6 תווים)'),
       { target: { value: 'secret1' } })
     fireEvent.change(screen.getByLabelText('אימות סיסמה חדשה'),
@@ -347,13 +356,28 @@ describe('sign out, sign in again, password backup', () => {
   })
 
   it('password login still works as backup', async () => {
+    const store = vi.fn(async (_cred: unknown) => null)
+    class FakePasswordCredential { constructor(public data: unknown) {} }
+    ;(globalThis as { PasswordCredential?: unknown }).PasswordCredential = FakePasswordCredential
+    Object.defineProperty(navigator, 'credentials', {
+      configurable: true, value: { store },
+    })
     render(<App />)
+    expect(screen.getByLabelText('שם כניסה')).toHaveAttribute('name', 'username')
+    expect(screen.getByLabelText('שם כניסה')).toHaveAttribute('autocomplete', 'username')
+    expect(screen.getByLabelText('סיסמה')).toHaveAttribute('name', 'password')
+    expect(screen.getByLabelText('סיסמה')).toHaveAttribute('autocomplete', 'current-password')
     fireEvent.change(screen.getByLabelText('שם כניסה'),
       { target: { value: 'talmor@pinhas.shoppinglist' } })
     fireEvent.change(screen.getByLabelText('סיסמה'), { target: { value: 'secret1' } })
     fireEvent.click(screen.getByRole('button', { name: 'כניסה' }))
     await waitFor(() => expect(h.passwordLogin)
       .toHaveBeenCalledWith({}, 'talmor@pinhas.shoppinglist', 'secret1'))
+    await waitFor(() => expect(store).toHaveBeenCalledTimes(1))
+    expect((store.mock.calls[0][0] as unknown as FakePasswordCredential).data).toEqual({
+      id: 'talmor@pinhas.shoppinglist', password: 'secret1',
+      name: 'talmor@pinhas.shoppinglist',
+    })
   })
 })
 
