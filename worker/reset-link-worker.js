@@ -146,21 +146,62 @@ export async function isHouseholdManager(payload, token, householdId, env, deps 
   return Boolean(mine && firestoreField(mine.fields, 'active') === true &&
     firestoreField(mine.fields, 'role') === 'owner');
 }
-export async function targetInHousehold(token, householdId, email, env, deps = {}) {
+export async function findTargetInHousehold(token, householdId, email, env, deps = {}) {
   const target = String(email || '').trim().toLowerCase();
   for (const col of ['members', 'invites']) {
     const data = await firestoreGetAsUser(
       `households/${householdId}/${col}?pageSize=100`, token, env, deps);
     for (const doc of data?.documents || []) {
       if (String(firestoreField(doc.fields, 'emailLower') || '').toLowerCase() !== target) continue;
-      if (col === 'members' && firestoreField(doc.fields, 'active') === true) return true;
+      if (col === 'members' && firestoreField(doc.fields, 'active') === true) {
+        const uid = firestoreField(doc.fields, 'uid') ||
+          decodeURIComponent(String(doc.name || '').split('/').pop() || '');
+        return { found: true, uid: uid || null };
+      }
       if (col === 'invites' && firestoreField(doc.fields, 'status') === 'pending') {
         const exp = Date.parse(firestoreField(doc.fields, 'expiresAt') || '');
-        if (!Number.isNaN(exp) && exp > (deps.nowMs ? deps.nowMs() : Date.now())) return true;
+        if (!Number.isNaN(exp) && exp > (deps.nowMs ? deps.nowMs() : Date.now())) {
+          return { found: true, uid: null };
+        }
       }
     }
   }
-  return false;
+  return { found: false, uid: null };
+}
+export async function targetInHousehold(token, householdId, email, env, deps = {}) {
+  return (await findTargetInHousehold(token, householdId, email, env, deps)).found;
+}
+// Issue #101: a household manager must never mint a login code or a
+// password-reset link for a global admin in their household; that would
+// let the manager sign in as the admin. The admins registry is read
+// with the Worker service account (a manager token cannot read another
+// person's registry doc under the rules). Unknown or unreadable admin
+// status fails closed for managers; a global-admin caller is unaffected.
+export async function targetIsGlobalAdmin(email, target, env, deps = {}) {
+  const targetEmail = String(email || '').trim().toLowerCase();
+  if (isAdminPayload({ email: targetEmail }, env)) return true;
+  let uid = target?.uid || null;
+  if (!uid) {
+    uid = await (deps.lookupUidWithRecovery || lookupUidWithRecovery)(
+      targetEmail, env, deps).catch(() => null);
+  }
+  if (!uid) return true;
+  const fetchFn = deps.fetch || fetch;
+  let res;
+  try {
+    const accessToken = deps.accessToken ||
+      await serviceAccountAccessToken(env, deps);
+    res = await fetchFn(
+      `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}` +
+      `/databases/(default)/documents/admins/${encodeURIComponent(uid)}`,
+      { headers: { authorization: 'Bearer ' + accessToken,
+          'x-goog-user-project': env.FIREBASE_PROJECT_ID } });
+  } catch { return true; }
+  if (res.status === 404) return false;
+  if (!res.ok) return true;
+  const data = await res.json().catch(() => null);
+  if (!data) return true;
+  return firestoreField(data.fields, 'active') === true;
 }
 export async function authorizeManagement(payload, token, path, body, env, deps = {}) {
   if (await (deps.isGlobalAdmin || isGlobalAdmin)(payload, token, env, deps)) return true;
@@ -170,8 +211,11 @@ export async function authorizeManagement(payload, token, path, body, env, deps 
   // Creating a brand-new account for an invite into my household: the
   // invite itself is then created by the client under Firestore rules.
   if (path === '/create-user') return true;
-  return (deps.targetInHousehold || targetInHousehold)(
+  const target = await (deps.findTargetInHousehold || findTargetInHousehold)(
     token, householdId, body?.email, env, deps);
+  if (!target.found) return false;
+  return !(await (deps.targetIsGlobalAdmin || targetIsGlobalAdmin)(
+    body?.email, target, env, deps));
 }
 
 // Mint OAuth2 access token from service-account secret (RS256 JWT grant).
