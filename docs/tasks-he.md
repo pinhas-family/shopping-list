@@ -10,7 +10,7 @@
 
 ## חוק קוד במאגר
 
-**כל הקוד והמסמכים נשמרים בגיט ונגישים משם.** קוד React החי נמצא בתיקיית `app/`, עם הטסטים והנכסים שלו, והמסמכים בתיקיית `docs/`. אין קוד חי או מסמך חשוב רק בסביבת עבודה מקומית. הסדר: פיתוח בבראנץ, פריוויו ובדיקת אהוד, מיזוג ל־`main`, ורק אז פרסום באישורו המפורש. סודות, גיבויים פרטיים וקבצים פרטיים נשארים מחוץ למאגר הציבורי.
+**כל הקוד והמסמכים נשמרים בגיט ונגישים משם.** קוד React החי נמצא בתיקיית `app/`, עם הטסטים והנכסים שלו, והמסמכים בתיקיית `docs/`. אין קוד חי או מסמך חשוב רק בסביבת עבודה מקומית, ואסור לבנות או לפרסם ממקור חיצוני למאגר. הסדר: פיתוח בבראנץ, פריוויו ובדיקת אהוד, מיזוג ל־`main`, ורק אז פרסום מהקומיט הממוזג ב־`main` באישורו המפורש של אהוד. `npm run check:source` וטסט המקור ב־`npm test` רצים ב־CI על כל PR ונכשלים אם `app/` חסר או אם סקריפט/מסמך מפנה למקור חיצוני. סודות, גיבויים פרטיים וקבצים פרטיים נשארים מחוץ למאגר הציבורי.
 
 ## חוק בראנץ ו־Worktree
 
@@ -49,7 +49,8 @@
 
 ## בדיקות איכות ואבטחה
 
+- `npm run check:source` — בדיקה שמקור React החי נמצא ב־`app/` במאגר, שהסקריפטים מפנים אליו ושחוקי הגיט קיימים; רצה גם בתוך `npm test` ב־CI.
 - `npm run lint` — ESLint על קוד ה־JavaScript במאגר ובדיקת TypeScript של React ב־`app/`.
 - `npm run audit` — בדיקת חבילות פגיעות.
 - Dependabot בודק שבועית עדכוני npm ו־GitHub Actions ופותח PR לעדכון.
-- CI (`.github/workflows/ci.yml`) runs on every PR to `main`: lint + React TypeScript, repository tests + React tests (`npm test`), real React build-size budget (`npm run size` builds `app/dist`), `npm audit` for root and `app/`, and Firestore rules tests. CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #44, #21, #87).
+- CI (`.github/workflows/ci.yml`) runs on every PR to `main`: source-in-repository guard + repository tests + React tests (`npm test`), lint + React TypeScript, real React build-size budget (`npm run size` builds `app/dist`), `npm audit` for root and `app/`, and Firestore rules tests. CodeQL (`.github/workflows/codeql.yml`) runs on PRs and pushes to `main` and weekly (#42, #44, #21, #87, #93).

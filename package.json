@@ -2,13 +2,14 @@
   "name": "shopping-list-prototype",
   "private": true,
   "scripts": {
-    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs tests/duplicate-merge.test.mjs tests/worker-login-code.test.mjs tests/worker-recovery-email.test.mjs tests/build-size.test.mjs tests/react-build-size.test.mjs && (test -d app/node_modules || npm --prefix app ci) && npm --prefix app test",
+    "test": "node --test tests/prototype.test.mjs tests/client.test.mjs tests/migration.test.mjs tests/voice-split.test.mjs tests/duplicate-merge.test.mjs tests/worker-login-code.test.mjs tests/worker-recovery-email.test.mjs tests/build-size.test.mjs tests/react-build-size.test.mjs tests/source-in-repo.test.mjs && (test -d app/node_modules || npm --prefix app ci) && npm --prefix app test",
     "test:rules": "firebase emulators:exec --only firestore --project demo-shopping-list \"node --test tests/rules.emulator.test.mjs tests/migration.emulator.test.mjs\"",
     "lint": "eslint . && (test -d app/node_modules || npm --prefix app ci) && npm --prefix app run typecheck",
     "audit": "npm audit --audit-level=high && npm --prefix app audit --audit-level=high",
     "size": "node tools/check-build-size.mjs && (test -d app/node_modules || npm --prefix app ci) && npm --prefix app run build && node tools/check-react-build-size.mjs",
     "build": "(test -d app/node_modules || npm --prefix app ci) && npm --prefix app run build",
-    "dev": "(test -d app/node_modules || npm --prefix app ci) && npm --prefix app run dev"
+    "dev": "(test -d app/node_modules || npm --prefix app ci) && npm --prefix app run dev",
+    "check:source": "node tools/check-source-in-repo.mjs"
   },
   "type": "module",
   "devDependencies": {
