@@ -27,5 +27,22 @@
     "typecheck": "tsc --noEmit"
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.1.0",
+  "overrides": {
+    "@firebase/auth": {
+      "undici": "6.29.2"
+    },
+    "@firebase/auth-compat": {
+      "undici": "6.29.2"
+    },
+    "@firebase/firestore": {
+      "undici": "6.29.2"
+    },
+    "@firebase/functions": {
+      "undici": "6.29.2"
+    },
+    "@firebase/storage": {
+      "undici": "6.29.2"
+    }
+  }
 }

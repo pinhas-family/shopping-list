@@ -46,3 +46,7 @@
 `SimpleWebAuthn` לטביעת אצבע נדונה בלבד, עדיין לא חלק מהאפליקציה.
 
 הערה: קוד ה־React נמצא בתיקיית `app/` במאגר, וחבילות האפליקציה נבדקות מ־`app/package.json`.
+
+## קיבוע גרסאות מתוקנות
+
+ב־`package.json` וב־`app/package.json` יש `overrides` ממוקדים לחבילות מעבר פגיעות שכלי פיתוח או Firebase מקבעים בגרסה ישנה: `ws` ו־`undici` ב־Wrangler/Miniflare, ו־`undici` 6.29.2 ב־Firebase של האפליקציה. מסירים קיבוע כשהחבילה שמעליו עוברת בעצמה לגרסה מתוקנת, ובודקים `npm run audit` וכל CI.
