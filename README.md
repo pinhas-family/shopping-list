@@ -41,21 +41,25 @@ npm run size    # תקציב גודל, כולל בניית React אמיתית
 
 ```text
 app/                 קוד React החי
+  index.html         מעטפת האפליקציה
+  package.json       חבילות ופקודות האפליקציה
+  vite.config.ts     הגדרות Vite ו־PWA
   src/
     App.tsx          הרכבת האפליקציה
     main.tsx         נקודת הכניסה
-    features/        כל פיצ'ר בתיקייה, עם הטסטים שלו לידו
-    shared/          רק קוד משותף באמת: Firebase, טיפוסים, עיצוב ורכיבי UI
-  public/            אייקון וקבצי PWA
-  assets/            נכסי התקנה כ־base64, משוחזרים לפני בנייה
-  scripts/           סקריפטי בנייה של האפליקציה
-worker/              שרת Cloudflare הקטן
+    features/        14 פיצ'רים, כל אחד בתיקייה עם הטסטים שלו לידו
+    shared/          רק קוד משותף באמת: Firebase, טיפוסים, תאריכים, עיצוב ורכיבי UI
+  public/            אייקון וכותרות PWA
+  assets/            סרטוני ותמונות התקנה כ־base64, משוחזרים לפני בנייה
+  scripts/           הכנת נכסי ההתקנה לבנייה
+worker/              שרת Cloudflare הקטן והגדרות הפרסום שלו
 tests/               טסטי מאגר, Worker, חוקי Firestore וגודל בנייה
-tools/               כלי בדיקת גודל ומיגרציה
-.github/             CI ו־CodeQL
+tools/               בדיקות גודל וכלי מיגרציה
+prototype/           אב־טיפוס קודם, לא מקור האפליקציה החיה
+.github/             CI, CodeQL, Dependabot ותבניות כרטיסים
 firestore.rules      חוקי פרטיות
 firestore.indexes.json  אינדקסי Firestore
-docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, פרסום ונתונים
+docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, משימות, פרסום ונתונים
 AGENTS.md            כללי עבודה. קרא קודם.
 ```
 
@@ -68,5 +72,6 @@ AGENTS.md            כללי עבודה. קרא קודם.
 - [פיצרים](docs/features-he.md)
 - [החלטות](docs/decisions-he.md)
 - [חבילות ולמה](docs/packages-he.md)
+- [משימות](docs/tasks-he.md)
 - [פרסום וחזרה](docs/deploy-rollback-he.md)
 - [מבנה נתונים](docs/data-model-he.md)
