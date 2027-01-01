@@ -1,0 +1,56 @@
+name: CI
+
+# Runs on every pull request to main. Read-only, no secrets, no deploy:
+# lint, functionality tests, build-size budget, vulnerable-package audit, and Firestore
+# privacy-rules tests against a local emulator with a demo project id.
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # firebase-tools 16 requires Java 25 or newer for the Firestore emulator.
+      - name: Set up Java for the Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run functionality tests
+        run: npm test
+
+      - name: Check build-size budget
+        run: npm run size
+
+      - name: Audit vulnerable packages
+        run: npm run audit
+
+      - name: Run Firestore rules tests in the emulator
+        run: npm run test:rules
