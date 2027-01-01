@@ -118,6 +118,15 @@ async function seed() {
     await inv('inv-husband2', 'husband2@pinhas.shoppinglist', 'pending', 86400e3);
     await inv('inv-expired', 'expired@pinhas.shoppinglist', 'pending', -1000);
     await inv('inv-revoked', 'revoked@pinhas.shoppinglist', 'revoked', 86400e3);
+    // Issue #102: invite role is the only role an invitee may take.
+    await setDoc(doc(d, 'households', 'new-home', 'invites', 'inv-member-role'), {
+      emailLower: 'member-role@pinhas.shoppinglist', role: 'member',
+      status: 'pending', expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+    });
+    await setDoc(doc(d, 'households', 'new-home', 'invites', 'inv-owner-role'), {
+      emailLower: 'owner-role@pinhas.shoppinglist', role: 'owner',
+      status: 'pending', expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+    });
   });
 }
 
@@ -198,8 +207,10 @@ test('admin cannot read new household shopping data but can manage', async () =>
     { role: 'member', active: true }));
   await assertSucceeds(setDoc(
     doc(d, 'households', 'new-home', 'invites', 'inv-new'), {
-      emailLower: 'someone@pinhas.shoppinglist', status: 'pending',
+      uid: 'someone-uid', emailLower: 'someone@pinhas.shoppinglist',
+      role: 'member', householdName: 'משפחת קלינגר', status: 'pending',
       expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: serverTimestamp(), createdByUid: ADMIN.uid,
     }));
   // Admin IS a member of original household.
   await assertSucceeds(getDoc(doc(d, 'households', 'pinhas', 'items', 'item1')));
@@ -260,6 +271,36 @@ test('invite accept only by correct account, pending and unexpired', async () =>
     { status: 'accepted', acceptedByUid: invitee.uid, acceptedAt: Timestamp.now() }));
   // Now a member: can read shopping data.
   await assertSucceeds(getDoc(doc(d, 'households', 'new-home', 'items', 'item1')));
+});
+
+// Issue #102: an invitee cannot promote themselves to household
+// manager, add extra fields, or claim another identity. The exact
+// invited role still works, including an invited manager.
+test('invitee cannot take a higher role than the invite', async () => {
+  const member = { uid: 'member-role-uid', email: 'member-role@pinhas.shoppinglist' };
+  const d = db(member);
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'owner',
+      active: true, inviteId: 'inv-member-role' }));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role', globalAdmin: true }));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: 'someone-else', emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role' }));
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'members', member.uid),
+    { uid: member.uid, emailLower: member.email, role: 'member',
+      active: true, inviteId: 'inv-member-role', joinedAt: serverTimestamp() }));
+
+  const owner = { uid: 'owner-role-uid', email: 'owner-role@pinhas.shoppinglist' };
+  await assertSucceeds(setDoc(
+    doc(db(owner), 'households', 'new-home', 'members', owner.uid),
+    { uid: owner.uid, emailLower: owner.email, role: 'owner',
+      active: true, inviteId: 'inv-owner-role', joinedAt: serverTimestamp() }));
 });
 
 test('expired and revoked invites rejected', async () => {
@@ -735,4 +776,112 @@ test('permission changes: admin vs household manager vs member', async () => {
     await updateDoc(doc(d, 'households', 'new-home', 'members', HUSBAND.uid),
       { role: 'member' });
   });
+});
+
+// Issues #104/#105/#106 (code-review bugs).
+test('invite by uid works after verified real email changed account email', async () => {
+  const verified = { uid: 'verified-uid', email: 'verified@example.com' };
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    await setDoc(doc(d, 'households', 'new-home', 'invites', 'inv-verified'), {
+      uid: verified.uid, emailLower: 'verified@new-home.shoppinglist',
+      role: 'member', householdName: 'משק בית חדש', status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 86400e3),
+      createdAt: Timestamp.now(), createdByUid: DAUGHTER.uid,
+    });
+  });
+  const d = db(verified);
+  const found = await assertSucceeds(getDocs(query(
+    collectionGroup(d, 'invites'), where('uid', '==', verified.uid))));
+  assert.equal(found.size, 1);
+  const batch = writeBatch(d);
+  batch.set(doc(d, 'households', 'new-home', 'members', verified.uid), {
+    uid: verified.uid, emailLower: verified.email, role: 'member',
+    active: true, inviteId: 'inv-verified', joinedAt: serverTimestamp(),
+  });
+  batch.update(doc(d, 'households', 'new-home', 'invites', 'inv-verified'), {
+    status: 'accepted', acceptedByUid: verified.uid,
+    acceptedAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+});
+
+test('item update and purchase create are size-bounded', async () => {
+  const d = db(HUSBAND);
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'items', 'bounded-item'), {
+      text: 'חלב', listId: 'main', cat: 'מוצרי חלב', done: false,
+      createdBy: HUSBAND.email, createdByUid: HUSBAND.uid,
+      createdAt: Timestamp.now(),
+    }));
+  await assertSucceeds(updateDoc(
+    doc(d, 'households', 'new-home', 'items', 'bounded-item'),
+    { cat: 'אחר', qty: 2 }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'new-home', 'items', 'bounded-item'),
+    { cat: 'x'.repeat(500) }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'new-home', 'items', 'bounded-item'),
+    { blob: 'x'.repeat(5000) }));
+  await assertFails(updateDoc(
+    doc(d, 'households', 'new-home', 'items', 'bounded-item'),
+    { qty: 100000 }));
+
+  const purchase = (over = {}) => ({
+    kind: 'purchase', listId: 'main', listName: 'רשימה',
+    itemsJson: JSON.stringify([{ id: 'bounded-item', text: 'חלב' }]),
+    itemCreators: { 'bounded-item': HUSBAND.uid }, count: 1,
+    by: HUSBAND.email, byUid: HUSBAND.uid, text: 'קנייה',
+    createdAt: Timestamp.now(), ...over,
+  });
+  await assertSucceeds(setDoc(
+    doc(d, 'households', 'new-home', 'purchases', 'bounded-purchase'),
+    purchase()));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'purchases', 'bad-count'),
+    purchase({ count: 2 })));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'purchases', 'huge-purchase'),
+    purchase({ itemsJson: 'x'.repeat(200001) })));
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'purchases', 'array-purchase'),
+    purchase({ items: [{ id: 'x', blob: 'x'.repeat(5000) }] })));
+});
+
+test('undo purchase restores original creator only with the purchase', async () => {
+  await env.withSecurityRulesDisabled(async (c) => {
+    const d = c.firestore({ experimentalForceLongPolling: true });
+    for (const id of ['undo-purchase', 'undo-purchase-2']) {
+      await setDoc(doc(d, 'households', 'new-home', 'purchases', id), {
+        kind: 'purchase', listId: 'main', listName: 'רשימה',
+        itemsJson: '[]', itemCreators: { 'restored-item': DAUGHTER.uid },
+        count: 1, by: HUSBAND.email, byUid: HUSBAND.uid, text: 'קנייה',
+        createdAt: Timestamp.now(),
+      });
+    }
+  });
+  const d = db(HUSBAND); // canceller is not the original creator
+  const restored = (creatorUid, purchaseId) => ({
+    text: 'גבינה', listId: 'main', cat: 'מוצרי חלב', done: true,
+    createdBy: DAUGHTER.email, createdByUid: creatorUid,
+    createdAt: Timestamp.now(), restoredFromPurchaseId: purchaseId,
+  });
+  // Without deleting the purchase, or with a forged creator: denied.
+  await assertFails(setDoc(
+    doc(d, 'households', 'new-home', 'items', 'restored-item'),
+    restored(DAUGHTER.uid, 'undo-purchase')));
+  const forged = writeBatch(d);
+  forged.set(doc(d, 'households', 'new-home', 'items', 'restored-item'),
+    restored(ORIG.uid, 'undo-purchase'));
+  forged.delete(doc(d, 'households', 'new-home', 'purchases', 'undo-purchase'));
+  await assertFails(forged.commit());
+  // Real undo: original creator restored, purchase deleted together.
+  const undo = writeBatch(d);
+  undo.set(doc(d, 'households', 'new-home', 'items', 'restored-item'),
+    restored(DAUGHTER.uid, 'undo-purchase'));
+  undo.delete(doc(d, 'households', 'new-home', 'purchases', 'undo-purchase'));
+  await assertSucceeds(undo.commit());
+  const item = await assertSucceeds(getDoc(
+    doc(db(DAUGHTER), 'households', 'new-home', 'items', 'restored-item')));
+  assert.equal(item.data().createdByUid, DAUGHTER.uid);
 });

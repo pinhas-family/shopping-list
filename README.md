@@ -17,7 +17,7 @@
 - Vite + React + TypeScript, עיצוב CSS משלנו, עברית RTL, PWA.
 - Firebase: התחברות, Firestore לנתונים, חוקי אבטחה לפרטיות משקי בית, סנכרון ואופליין.
 - Cloudflare Pages: אירוח האפליקציה. Cloudflare Worker: שרת קטן לקוד כניסה, איפוס סיסמה ויצירת חשבון.
-- GitHub: קוד, תיעוד ובדיקות CI לחוקים.
+- GitHub: כל קוד האפליקציה במאגר (`app/`), תיעוד ובדיקות CI לטסטי React, בנייה, גודל וחוקי פרטיות.
 - הכול בתוכניות חינם, בלי חיוב.
 
 Cloudflare מציג את המסך ומריץ את השרת הקטן. Firebase בודק כניסה ושומר נתונים.
@@ -25,24 +25,45 @@ Cloudflare מציג את המסך ומריץ את השרת הקטן. Firebase ב
 ## איך מריצים ובודקים
 
 ```bash
-npm install
-npm run dev     # פיתוח מקומי
-npm test        # טסטי פונקציונליות
-npm run lint    # ESLint
-npm run audit   # חבילות פגיעות
-npm run build   # בנייה
+npm ci
+npm run dev     # פיתוח מקומי של React מתוך app/
+npm test        # טסטי מאגר + טסטי React
+npm run lint    # ESLint + בדיקת TypeScript של React
+npm run check:source # מקור React חי ב־app/ במאגר
+npm run audit   # חבילות פגיעות בשורש וב־app/
+npm run build   # בניית React ל־app/dist
+npm run size    # תקציב גודל, כולל בניית React אמיתית
 ```
 
-לפני פרסום: כל הטסטים עוברים, בנייה עוברת, בדיקה בתצוגה מקדימה, ואישור מפורש של אהוד.
+כל הקוד והמסמכים נשמרים בגיט ונגישים משם. אין קוד חי רק מקומית ואסור לפרסם ממקור חיצוני למאגר. הסדר: פיתוח בבראנץ, פריוויו ובדיקת אהוד, מיזוג ל־`main`, ורק אז פרסום מהקומיט הממוזג באישורו המפורש של אהוד. `npm run check:source` רץ ב־CI דרך `npm test`. סודות וגיבויים פרטיים מחוץ למאגר הציבורי.
 
 ## מבנה תיקיות
 
-- `src/` קוד ה־React והטסטים.
-- `public/` אייקונים וקבצי PWA.
-- `worker/` שרת Cloudflare הקטן.
-- `firestore.rules` חוקי פרטיות.
-- `docs/` תיעוד: ארכיטקטורה, פיצרים, החלטות, פרסום ומבנה נתונים.
-- `AGENTS.md` כללי עבודה. קרא קודם.
+```text
+app/                 קוד React החי
+  index.html         מעטפת האפליקציה
+  package.json       חבילות ופקודות האפליקציה
+  vite.config.ts     הגדרות Vite ו־PWA
+  src/
+    App.tsx          הרכבת האפליקציה
+    main.tsx         נקודת הכניסה
+    features/        14 פיצ'רים, כל אחד בתיקייה עם הטסטים שלו לידו
+    shared/          רק קוד משותף באמת: Firebase, טיפוסים, תאריכים, עיצוב ורכיבי UI
+  public/            אייקון וכותרות PWA
+  assets/            סרטוני ותמונות התקנה כ־base64, משוחזרים לפני בנייה
+  scripts/           הכנת נכסי ההתקנה לבנייה
+worker/              שרת Cloudflare הקטן והגדרות הפרסום שלו
+tests/               טסטי מאגר, Worker, חוקי Firestore וגודל בנייה
+tools/               בדיקות גודל וכלי מיגרציה
+prototype/           אב־טיפוס קודם, לא מקור האפליקציה החיה
+.github/             CI, CodeQL, Dependabot ותבניות כרטיסים
+firestore.rules      חוקי פרטיות
+firestore.indexes.json  אינדקסי Firestore
+docs/                תיעוד: ארכיטקטורה, פיצרים, החלטות, חבילות, משימות, פרסום ונתונים
+AGENTS.md            כללי עבודה. קרא קודם.
+```
+
+קבצים נוספים בשורש שייכים לכלי המאגר ולקוד קודם. מקור ה־React החי הוא `app/` בלבד, ואין קוד חי רק מקומית.
 
 ## תיעוד נוסף
 
@@ -50,5 +71,7 @@ npm run build   # בנייה
 - [ארכיטקטורה](docs/architecture/architecture-he.md)
 - [פיצרים](docs/features-he.md)
 - [החלטות](docs/decisions-he.md)
+- [חבילות ולמה](docs/packages-he.md)
+- [משימות](docs/tasks-he.md)
 - [פרסום וחזרה](docs/deploy-rollback-he.md)
 - [מבנה נתונים](docs/data-model-he.md)

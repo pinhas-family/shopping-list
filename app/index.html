@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f6fd0" />
+    <script>
+      // Set browser-chrome colour before first paint from the last theme
+      // used on this device. Default is blue; React re-applies the signed-in
+      // user's own theme immediately after load.
+      (function () {
+        var presets = {
+          blue: ['#1f6fd0', '#f3f7fc'],
+          green: ['#147a43', '#f2f8f3'],
+          purple: ['#6d3fc0', '#f6f3fc'],
+          dark: ['#101722', '#101722']
+        }
+        var chrome = presets.blue[0]
+        var background = presets.blue[1]
+        var preset = 'blue'
+        try {
+          var raw = localStorage.getItem('theme-settings:last')
+          var settings = raw ? JSON.parse(raw) : null
+          var hex = /^#[0-9a-f]{6}$/i
+          if (settings && hex.test(settings.primary) && hex.test(settings.background)) {
+            preset = settings.preset
+            background = settings.background
+            chrome = presets[preset] ? presets[preset][0] : settings.primary
+          } else {
+            var legacy = localStorage.getItem('theme:last')
+            if (presets[legacy]) {
+              preset = legacy
+              chrome = presets[legacy][0]
+              background = presets[legacy][1]
+            }
+          }
+        } catch (e) { /* storage unavailable: keep the blue default */ }
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', chrome)
+        document.documentElement.dataset.theme = preset
+        document.documentElement.style.backgroundColor = background
+        document.documentElement.style.colorScheme =
+          background === '#101722' || background === '#1c1917' ? 'dark' : 'light'
+      })()
+    </script>
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>רשימת קניות משפחתית</title>
+  </head>
+  <body>
+    <div id="root">
+      <!-- Instant shell (issue #53): painted before the JS bundle loads,
+           replaced by React on mount. -->
+      <div style="max-width:520px;margin:0 auto;padding:16px;font-family:system-ui,sans-serif" aria-hidden="true">
+        <div style="height:28px;width:55%;border-radius:8px;background:#d7e5f5;margin-bottom:18px"></div>
+        <div style="height:52px;border-radius:14px;background:#d7e5f5;margin-bottom:14px"></div>
+        <div style="height:52px;border-radius:14px;background:#e3edf8;margin-bottom:14px"></div>
+        <div style="height:52px;border-radius:14px;background:#e3edf8;margin-bottom:14px"></div>
+        <div style="height:52px;border-radius:14px;background:#e3edf8"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
