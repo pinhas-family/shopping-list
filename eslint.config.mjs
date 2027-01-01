@@ -5,6 +5,8 @@ export default [
   {
     ignores: [
       "node_modules/**",
+      "app/node_modules/**",
+      "app/dist/**",
       // Generated install-guide video payloads, not hand-written code.
       "install-video-*.js",
     ],
